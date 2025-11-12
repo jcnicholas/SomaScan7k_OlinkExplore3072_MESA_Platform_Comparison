@@ -1,0 +1,88 @@
+---
+title: "table_x_ONEPROBE_characterize_pleiotropic_region"
+author: "J Nicholas"
+date: "2024-10-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+```{r}
+# Read in region based results
+regions<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_REGION_KEY_annotated_per_region.txt')
+
+# Read in per snp summary
+snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_annotated_per_snp.txt')
+```
+
+
+```{r}
+### Use WGSA annotated nearest genes to variants within regions to name trans-pQTL regions 
+snps<-snps %>%
+  group_by(region_id_soma)%>%
+  mutate(VEP_Ensembl_Genes_in_soma_region = toString(unique(VEP_ensembl_Gene_Name)))%>%
+  ungroup()%>%
+  
+  group_by(region_id_olink)%>%
+  mutate(VEP_Ensembl_Genes_in_olink_region = toString(unique(VEP_ensembl_Gene_Name)))%>%
+  ungroup()
+  
+region_key_soma<-snps%>%distinct(region_id_soma, VEP_Ensembl_Genes_in_soma_region)
+region_key_olink<-snps%>%distinct(region_id_olink, VEP_Ensembl_Genes_in_olink_region)
+
+
+regions_soma<-left_join(regions, region_key_soma)
+regions_olink<-left_join(regions, region_key_olink)
+
+regions_full<-full_join(regions_soma, regions_olink)
+```
+
+
+```{r}
+# Platform Shared pleiotropic regions
+pleio_shared<-regions_full%>%filter(pleiotropic_region_soma==TRUE)%>%
+  filter(pleiotropic_region_olink==TRUE)%>%
+  distinct(region_id_soma, region_id_olink, .keep_all = T)%>%
+  select(region_id_soma, region_id_olink, VEP_Ensembl_Genes_in_soma_region, VEP_Ensembl_Genes_in_olink_region, everything())
+
+# Soma Specific pleiotropic regions
+pleio_ss<-regions_full%>%filter(pleiotropic_region_soma==TRUE)%>%
+  filter(pleiotropic_region_olink==FALSE | is.na(pleiotropic_region_olink))%>%
+  distinct(region_id_soma, region_id_olink, .keep_all = T)%>%
+  select(region_id_soma, region_id_olink, VEP_Ensembl_Genes_in_soma_region, VEP_Ensembl_Genes_in_olink_region, everything())
+
+# Olink Specific pleiotropic regions
+pleio_ol<-regions_full%>%filter(pleiotropic_region_soma==FALSE | is.na(pleiotropic_region_soma))%>%
+  filter(pleiotropic_region_olink==TRUE)%>%
+  distinct(region_id_soma, region_id_olink, .keep_all = T)%>%
+  select(region_id_soma, region_id_olink, VEP_Ensembl_Genes_in_soma_region, VEP_Ensembl_Genes_in_olink_region, everything())
+```
+```{r}
+# Clean up VEP_Ensembl_Genes_in_region list
+regions_full <- regions_full %>%
+  mutate(VEP_Ensembl_Genes_in_soma_region = str_replace_all(VEP_Ensembl_Genes_in_soma_region, "\\.\\s*|NA", "")) %>% # Remove ".", hanging periods, and "NA"
+  mutate(VEP_Ensembl_Genes_in_soma_region = str_trim(VEP_Ensembl_Genes_in_soma_region)) %>% # Trim leading/trailing whitespace
+  mutate(VEP_Ensembl_Genes_in_soma_region = str_replace_all(VEP_Ensembl_Genes_in_soma_region, ",\\s*,", ",")) %>% # Handle consecutive commas
+  mutate(VEP_Ensembl_Genes_in_soma_region = str_replace_all(VEP_Ensembl_Genes_in_soma_region, ",\\s*$", "")) %>% # Remove trailing commas
+  mutate(VEP_Ensembl_Genes_in_soma_region = str_replace_all(VEP_Ensembl_Genes_in_soma_region, "^,\\s*", "")) # Remove leading commas
+  
+
+regions_full <- regions_full %>%
+  mutate(VEP_Ensembl_Genes_in_olink_region = str_replace_all(VEP_Ensembl_Genes_in_olink_region, "\\.\\s*|NA", "")) %>% # Remove ".", hanging periods, and "NA"
+  mutate(VEP_Ensembl_Genes_in_olink_region = str_trim(VEP_Ensembl_Genes_in_olink_region)) %>% # Trim leading/trailing whitespace
+  mutate(VEP_Ensembl_Genes_in_olink_region = str_replace_all(VEP_Ensembl_Genes_in_olink_region, ",\\s*,", ",")) %>% # Handle consecutive commas
+  mutate(VEP_Ensembl_Genes_in_olink_region = str_replace_all(VEP_Ensembl_Genes_in_olink_region, ",\\s*$", "")) %>% # Remove trailing commas
+  mutate(VEP_Ensembl_Genes_in_olink_region = str_replace_all(VEP_Ensembl_Genes_in_olink_region, "^,\\s*", "")) # Remove leading commas # Remove empty rows
+
+write.table(regions_full, 
+             '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_REGION_KEY_annotated_per_region_with_VEP_genes_in_region_listed.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

@@ -1,0 +1,417 @@
+---
+title: "04_ONE_probe_per_prot_results_make_cispqtl_summary"
+author: "J Nicholas"
+date: "2024-07-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+RESULTS OF THIS SCRIPT: 
+- Credible set summary
+    - All probes
+    - One probe per uniprot 
+
+- Discordant pQTL credible sets
+- Platform specific credible sets
+    - Soma
+    - Olink
+
+- Summary by probe
+    - All probes
+    - One probe per uniprot
+
+- Summary per UniProt ID
+    - All credible sets
+    - One probe per uniprot
+
+
+```{r}
+dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization"
+
+# Read in full, per variant, annotated summary  -- generated in script 03
+dat<-read.delim(paste0(dir, '/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')) #21815 rows
+
+# Read in correlation results
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt')
+
+```
+
+```{r}
+# Make dataframe with columns that contain lists of all SeqIDs/OlinkIDs per UniProt and their respective correlation coefficients
+collapsed_corr<-corr%>%group_by(UniProt)%>%
+  arrange(pair_rank)%>%
+  summarise(across(c(SeqId, OlinkID, correlation), ~ paste(unique(.), collapse = "|")))%>%
+  rename('All_SeqIds_Per_UniProt'='SeqId')%>%
+  rename('All_OlinkIDs_Per_UniProt'='OlinkID')%>%
+  rename('Correlation_Per_UniProt'='correlation')
+
+# Make dataframe that contains only the probe pairs with the highest inter-platform correlation 
+probes_to_keep<-corr%>%filter(pair_rank==1)%>%
+  select(SeqId, OlinkID, UniProt, correlation)%>%
+  rename('SeqId_Most_Correlated'='SeqId')%>%
+  rename('OlinkID_Most_Correlated'='OlinkID')%>%
+  rename('Highest_Inter_Platform_Correlation'='correlation')
+
+
+protein_key<-left_join(collapsed_corr, probes_to_keep, by="UniProt")
+
+nrow(protein_key)
+```
+
+
+
+```{r}
+# Make a summary of all credible sets -- one row per credible set / credible set pair -- summary df will have only credible set names
+cs_summary<-dat%>%distinct(cs_id_soma, cs_id_olink) 
+
+```
+
+
+```{r}
+# Merge information for each platforms' leads into credible set dataframe
+soma_leads<-dat%>%filter(lead_soma==TRUE)%>%
+  select(cs_id_soma,lead_soma, SeqId_Soma, variant_id, pip_soma:slope_se_soma)%>%
+  distinct(cs_id_soma, .keep_all = T)
+
+colnames(soma_leads)[colnames(soma_leads) == 'variant_id'] <- 'soma_lead_variant'
+  
+# Merge information for each platforms' leads into credible set dataframe
+olink_leads<-dat%>%filter(lead_olink==TRUE)%>%
+  select(cs_id_olink,lead_olink, OlinkID, variant_id, pip_olink:slope_se_olink)%>%
+  distinct(cs_id_olink, .keep_all = T)
+
+colnames(olink_leads)[colnames(olink_leads) == 'variant_id'] <- 'olink_lead_variant'
+
+cs_summary_data<-dat%>%select(Entrez.Gene.Name, UniProt, 
+                 # SeqId_Soma, OlinkID, 
+                  cs_id_soma, cs_id_olink, 
+                  SeqID_Reported_in_Main_Analysis, 
+                  OlinkID_Reported_in_Main_Analysis, 
+                 correlation, pair_rank,
+                  credible_sets_overlap, concordant, 
+             credible_set_is_significant_soma, soma_direction, 
+             credible_set_is_significant_olink, olink_direction, 
+             cs_have_same_lead, 
+             variants_per_credible_set_soma, 
+             total_significant_credible_sets_per_probe_soma, 
+             variants_per_credible_set_olink, 
+             total_significant_credible_sets_per_probe_olink, 
+             Soma_CS_contains_Ancestry_Differentiated_Variant:Olink_CS_Region_contains_MS_PAV)%>%
+  distinct(cs_id_soma, cs_id_olink, .keep_all = T)
+
+cs_summary<-left_join(cs_summary, soma_leads, by=c("cs_id_soma"))
+cs_summary<-left_join(cs_summary, olink_leads, by=c("cs_id_olink"))
+
+
+cs_summary<-left_join(cs_summary, cs_summary_data, by=c("cs_id_soma", "cs_id_olink"))
+
+
+## Join in protein key listing all SeqIDs/OlinkIDs/correlation for each uniprot ID
+cs_summary<-left_join(cs_summary, protein_key, by=c("UniProt"))
+
+
+
+cs_summary<-cs_summary%>%mutate(SeqId_Soma = ifelse(is.na(SeqId_Soma), SeqId_Most_Correlated, SeqId_Soma))%>%
+  mutate(OlinkID = ifelse(is.na(OlinkID), OlinkID_Most_Correlated, OlinkID))
+
+# Select columns of interest, filter down to one row per soma / olink CS pair
+cs_summary<-cs_summary%>%select(cs_id_soma, cs_id_olink, 
+                                Entrez.Gene.Name, 
+                                UniProt, 
+                  SeqId_Soma, OlinkID, 
+                  correlation, pair_rank,
+                  SeqID_Reported_in_Main_Analysis, 
+                  OlinkID_Reported_in_Main_Analysis, 
+                  All_SeqIds_Per_UniProt:Highest_Inter_Platform_Correlation,
+                  credible_sets_overlap, concordant, 
+             credible_set_is_significant_soma, soma_direction, 
+             credible_set_is_significant_olink, olink_direction, 
+             cs_have_same_lead, 
+             soma_lead_variant, pip_soma:slope_se_soma, 
+             olink_lead_variant, pip_olink:slope_se_olink, 
+             variants_per_credible_set_soma, 
+             total_significant_credible_sets_per_probe_soma, 
+             variants_per_credible_set_olink, 
+             total_significant_credible_sets_per_probe_olink, 
+             Soma_CS_contains_Ancestry_Differentiated_Variant:Olink_CS_Region_contains_MS_PAV)%>%
+  distinct(cs_id_soma, cs_id_olink, .keep_all = T)
+```
+
+
+```{r}
+# Make indicator column for summary by probe
+summary_by_probe <- cs_summary %>%
+  group_by(SeqId_Soma) %>%
+  mutate(
+    SeqID_has_cispQTL = ifelse(any(credible_set_is_significant_soma == TRUE), TRUE, FALSE),
+    SeqID_has_platform_concordant_cispQTL = ifelse(any(concordant == TRUE), TRUE, FALSE),
+    SeqID_has_platform_discordant_cispQTL = ifelse(any(concordant == FALSE), TRUE, FALSE),
+    SeqID_associates_with_ancestry_differentiated_cis_pQTL = ifelse(any(Soma_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_VEP_PAV = ifelse(any(Soma_CS_contains_VEP_PAV == TRUE), TRUE, FALSE),
+    SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene = ifelse(any(Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene = ifelse(any(Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene == TRUE),
+                                                                                             TRUE, FALSE),
+    SeqID_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene = ifelse(any(SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE), TRUE, FALSE),
+    SeqID_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene = ifelse(any(SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+                                                                             SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects==FALSE), TRUE, FALSE),
+    SeqID_associates_with_GWAS_Catalog_trait = ifelse(any(SomaScan_CS_Contains_GWAS_Catalog_Association == TRUE), TRUE, FALSE),
+    SeqID_associates_with_GWAS_Catalog_trait_matching_effects = ifelse(any(SomaScan_CS_Contains_GWAS_Catalog_Association_Matching_Direction == TRUE), TRUE, FALSE),
+    SeqID_associates_with_previously_reported_deCODE_pQTL = ifelse(any(Soma_CS_Region_Contains_deCODE_cispQTL_Ferkingstad == TRUE), TRUE, FALSE),
+    SeqID_associates_with_previously_reported_UKB_pQTL = ifelse(any(Soma_CS_Region_Contains_UKB_cispQTL == TRUE), TRUE, FALSE),
+    SeqID_associates_with_MS_pQTL = ifelse(any(Soma_CS_Region_contains_MS_pQTL == TRUE), TRUE, FALSE),
+    SeqID_associates_with_MS_PAV = ifelse(any(Soma_CS_Region_contains_MS_PAV == TRUE), TRUE, FALSE), 
+    SeqID_associates_with_MS_pQTL = ifelse(any(Olink_CS_contains_MS_pQTL == TRUE), TRUE, FALSE),
+    SeqID_associates_with_MS_PAV = ifelse(any(Olink_CS_contains_MS_PAV == TRUE), TRUE, FALSE),
+    SeqID_associates_with_CONCORDANT_MS_pQTL = ifelse(any(Soma_CS_contains_MS_pQTL_Matching_Direction == TRUE), TRUE, FALSE),
+    SeqID_associates_with_CONCORDANT_MS_PAV = ifelse(any(Soma_CS_contains_MS_PAV_Matching_Direction == TRUE), TRUE, FALSE),
+    SeqID_associates_with_MS_pQTL_in_Region = ifelse(any(Soma_CS_Region_contains_MS_pQTL == TRUE), TRUE, FALSE),
+    SeqID_associates_with_MS_PAV_in_Region = ifelse(any(Soma_CS_Region_contains_MS_PAV == TRUE), TRUE, FALSE)
+  ) %>%
+  ungroup() %>%
+  
+  group_by(OlinkID) %>%
+  mutate(
+    OlinkID_has_cispQTL = ifelse(any(credible_set_is_significant_olink == TRUE), TRUE, FALSE),
+    OlinkID_has_platform_concordant_cispQTL = ifelse(any(concordant == TRUE), TRUE, FALSE),
+    OlinkID_has_platform_discordant_cispQTL = ifelse(any(concordant == FALSE), TRUE, FALSE),
+    OlinkID_associates_with_ancestry_differentiated_cis_pQTL = ifelse(any(Olink_CS_contains_Ancestry_Differentiated_Variant == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_VEP_PAV = ifelse(any(Olink_CS_contains_VEP_PAV == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene = ifelse(any(Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene = ifelse(any(Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene = ifelse(any(Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE ), TRUE, FALSE),
+    OlinkID_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene = ifelse(any(Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects== TRUE &
+                                                                                       Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects==FALSE), TRUE, FALSE),
+    OlinkID_associates_with_GWAS_Catalog_trait = ifelse(any(Olink_CS_Contains_GWAS_Catalog_Association == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_GWAS_Catalog_trait_matching_effects = ifelse(any(Olink_CS_Contains_GWAS_Catalog_Association_Matching_Direction == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_previously_reported_deCODE_pQTL = ifelse(any(Olink_CS_Region_Contains_deCODE_cispQTL_Ferkingstad == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_previously_reported_UKB_pQTL = ifelse(any(Olink_CS_Region_Contains_UKB_cispQTL == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_MS_pQTL = ifelse(any(Olink_CS_contains_MS_pQTL == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_MS_PAV = ifelse(any(Olink_CS_contains_MS_PAV == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_CONCORDANT_MS_pQTL = ifelse(any(Olink_CS_contains_MS_pQTL_Matching_Direction == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_CONCORDANT_MS_PAV = ifelse(any(Olink_CS_contains_MS_PAV_Matching_Direction == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_MS_pQTL_in_Region = ifelse(any(Olink_CS_Region_contains_MS_pQTL == TRUE), TRUE, FALSE),
+    OlinkID_associates_with_MS_PAV_in_Region = ifelse(any(Olink_CS_Region_contains_MS_PAV == TRUE), TRUE, FALSE)
+  ) %>%
+  ungroup() %>%
+  distinct(SeqId_Soma, OlinkID, .keep_all = TRUE) %>%
+  select(
+    UniProt,SeqId_Soma, OlinkID, 
+    SeqID_has_cispQTL:OlinkID_associates_with_MS_PAV_in_Region
+  )
+```
+
+
+```{r}
+summary_by_probe <- left_join(corr, summary_by_probe, by=c("SeqId"="SeqId_Soma",
+                                       "OlinkID"="OlinkID", "UniProt"))
+
+
+# Use mutate_at to replace NA with FALSE in the specified columns
+summary_by_probe <- summary_by_probe %>%
+  mutate_at(vars(
+    SeqID_has_cispQTL:OlinkID_associates_with_MS_PAV), ~ ifelse(is.na(.), FALSE, .))
+
+# Make Indicator column to denote whether UniProt IDs have cis-pQTL on each platform
+summary_by_probe<-summary_by_probe%>%group_by(UniProt)%>%
+  mutate(UniProt_has_cis_pQTL_on_Soma=ifelse(any(SeqID_has_cispQTL==TRUE), TRUE, FALSE))%>%
+  mutate(UniProt_has_cis_pQTL_on_Olink=ifelse(any(OlinkID_has_cispQTL==TRUE), TRUE, FALSE))%>%
+  ungroup()
+
+summary_by_probe%>%filter(SeqID_has_cispQTL==TRUE)
+summary_by_probe%>%filter(OlinkID_has_cispQTL==TRUE)%>%
+  distinct(OlinkID)
+```
+
+
+
+```{r}
+### Make summary of platform discordant cis-pQTL
+discordant_cs<-cs_summary%>%filter(concordant==FALSE)
+
+### Make summary of platform specific cis-pQTL
+
+## Olink
+olink_only<-cs_summary%>%filter(concordant=="OLINK_ONLY")
+
+## Soma
+soma_only<-cs_summary%>%filter(concordant=="SOMA_ONLY")
+
+olink_only<-olink_only%>%select(cs_id_olink, 
+                    Entrez.Gene.Name, 
+                    UniProt, 
+                    OlinkID, 
+                    olink_lead_variant:slope_se_olink,
+                    variants_per_credible_set_olink, 
+                    total_significant_credible_sets_per_probe_olink, 
+                    Olink_CS_contains_VEP_PAV,
+                    Olink_CS_contains_Ancestry_Differentiated_Variant,
+                    Olink_CS_contains_VEP_PAV,
+                    Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+                    Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene,
+                    Olink_CS_contains_Indel,
+                    Olink_CS_contains_GTEx_eQTL_for_pGene,
+                    Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects,
+                    Olink_CS_Contains_GWAS_Catalog_Association,
+                    Olink_CS_Contains_GWAS_Catalog_Association_Matching_Direction,
+                    Olink_CS_Region_Contains_deCODE_cispQTL_Ferkingstad,
+                    Olink_CS_Region_Contains_UKB_cispQTL,
+                    Olink_CS_contains_MS_pQTL,
+                    Olink_CS_contains_MS_pQTL_Matching_Direction,
+                    Olink_CS_contains_MS_PAV,
+                    Olink_CS_contains_MS_PAV_Matching_Direction,
+                    Olink_CS_Region_contains_MS_pQTL,
+                    Olink_CS_Region_contains_MS_PAV)
+
+soma_only<-soma_only%>%select(cs_id_soma, 
+                    Entrez.Gene.Name, 
+                    UniProt, 
+                    SeqId_Soma, 
+                    soma_lead_variant:slope_se_soma,
+                    variants_per_credible_set_soma, 
+                    total_significant_credible_sets_per_probe_soma, 
+                    Soma_CS_contains_VEP_PAV,
+                    Soma_CS_contains_Ancestry_Differentiated_Variant,
+                    Soma_CS_contains_VEP_PAV,
+                    Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+                    Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene,
+                    Soma_CS_contains_Indel,
+                    SomaScan_CS_contains_GTEx_eQTL_for_pGene,
+                    SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects,
+                    SomaScan_CS_Contains_GWAS_Catalog_Association,
+                    SomaScan_CS_Contains_GWAS_Catalog_Association_Matching_Direction,
+                    Soma_CS_Region_Contains_deCODE_cispQTL_Ferkingstad,
+                    Soma_CS_Region_Contains_UKB_cispQTL,
+                    Soma_CS_contains_MS_pQTL,
+                    Soma_CS_contains_MS_pQTL_Matching_Direction,
+                    Soma_CS_contains_MS_PAV,
+                    Soma_CS_contains_MS_PAV_Matching_Direction,
+                    Soma_CS_Region_contains_MS_pQTL,
+                    Soma_CS_Region_contains_MS_PAV)
+```
+
+
+```{r}
+## Make a summary by UniProt ID  -- ALL proteins
+# Make indicator column for summary by probe
+summary_by_protein <- cs_summary %>%
+  group_by(UniProt) %>%
+
+  mutate(
+    UniProt_has_cis_pQTL_on_Soma = ifelse(any(credible_set_is_significant_soma == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_has_overlapping_cispQTL = ifelse(any(credible_sets_overlap == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_has_platform_concordant_cis_pQTL = ifelse(any(concordant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_has_platform_discordant_cis_pQTL = ifelse(any(concordant == FALSE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Soma = ifelse(any(Soma_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_VEP_PAV_on_Soma = ifelse(any(Soma_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma = ifelse(any(Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Soma = ifelse(any(Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma = ifelse(any(SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma = ifelse(any(SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects== TRUE &
+                                                                                       SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects==FALSE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_GWAS_Trait_on_Soma = ifelse(any(SomaScan_CS_Contains_GWAS_Catalog_Association== TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_GWAS_Trait_on_Soma = ifelse(any(SomaScan_CS_Contains_GWAS_Catalog_Association_Matching_Direction== TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_pQTL_on_Soma = ifelse(any(Soma_CS_contains_MS_pQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_PAV_on_Soma = ifelse(any(Soma_CS_contains_MS_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_MS_pQTL_on_Soma = ifelse(any(Soma_CS_contains_MS_pQTL_Matching_Direction == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_MS_PAV_on_Soma = ifelse(any(Soma_CS_contains_MS_PAV_Matching_Direction == TRUE, na.rm = TRUE), TRUE, FALSE),
+    
+    UniProt_has_cis_pQTL_on_Olink = ifelse(any(credible_set_is_significant_olink == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Olink = ifelse(any(Olink_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_VEP_PAV_on_Olink = ifelse(any(Olink_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink = ifelse(any(Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE, na.rm = TRUE), TRUE, FALSE),
+     UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Olink = ifelse(any(Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink = ifelse(any(Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink = ifelse(any(Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects== TRUE &
+                                                                                       Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects==FALSE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_GWAS_Trait_on_Olink = ifelse(any(Olink_CS_Contains_GWAS_Catalog_Association== TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_GWAS_Trait_on_Olink = ifelse(any(Olink_CS_Contains_GWAS_Catalog_Association_Matching_Direction== TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_pQTL_on_Olink = ifelse(any(Olink_CS_contains_MS_pQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_PAV_on_Olink = ifelse(any(Olink_CS_contains_MS_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_MS_pQTL_on_Olink = ifelse(any(Olink_CS_contains_MS_pQTL_Matching_Direction == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_CONCORDANT_MS_PAV_on_Olink = ifelse(any(Olink_CS_contains_MS_PAV_Matching_Direction == TRUE, na.rm = TRUE), TRUE, FALSE)
+  ) %>%
+  ungroup() %>%
+  distinct(UniProt, .keep_all = TRUE) %>%
+  select(
+    UniProt, SeqId_Soma, OlinkID, UniProt_has_cis_pQTL_on_Soma, 
+    UniProt_has_cis_pQTL_on_Olink, UniProt_has_overlapping_cispQTL:UniProt_associates_with_CONCORDANT_MS_PAV_on_Olink
+  )
+
+### Summary by protein
+prot_summary<-left_join(corr, summary_by_protein, by=c("SeqId"="SeqId_Soma", "OlinkID", "UniProt"))
+
+# Use mutate_at to replace NA with FALSE in the specified columns
+prot_summary <- prot_summary %>%
+  mutate_at(vars(UniProt_has_cis_pQTL_on_Soma, UniProt_has_cis_pQTL_on_Olink, UniProt_has_cis_pQTL_on_Soma:UniProt_associates_with_MS_PAV_on_Olink), ~ ifelse(is.na(.), FALSE, .))
+
+# Select columns
+prot_summary<-prot_summary%>%select(UniProt, 
+                      Target.Name, 
+                      Target.Full.Name,
+                      SeqId,
+                      OlinkID,
+                      pair_rank,
+                      correlation, 
+                      UniProt_has_cis_pQTL_on_Soma, 
+                      UniProt_has_cis_pQTL_on_Olink,
+                      UniProt_has_overlapping_cispQTL:UniProt_associates_with_CONCORDANT_MS_PAV_on_Olink)
+```
+
+
+
+
+```{r}
+write.table(cs_summary, 
+             paste0(dir, '/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(summary_by_probe, 
+            paste0(dir, '/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_probe.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+
+write.table(discordant_cs, 
+             paste0(dir, '/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_per_probe_PLATFORM_DISCORDANT_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink_only, 
+             paste0(dir, '/05_cispQTL_summaries/all_probes/mesa_olink3k_per_probe_CS_ONLY_ON_OLINK_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(soma_only, 
+             paste0(dir, '/05_cispQTL_summaries/all_probes/mesa_soma7k_per_probe_CS_ONLY_ON_SOMA_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(prot_summary, 
+             paste0(dir, '/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_per_probe_PROTEIN_SUMMARY_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_protein.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+
+
+

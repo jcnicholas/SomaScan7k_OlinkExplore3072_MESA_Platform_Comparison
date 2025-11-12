@@ -1,0 +1,88 @@
+---
+title: "compare_soma_olink_variance_explained"
+output: html_document
+date: "2025-08-07"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+
+```{r}
+input_dir<-"/proj/raffieldlab/users/jnichol/proteomics/published_data/protein_measure_variance_explained"
+
+var<-read.delim(paste0(input_dir, '/EV4_Variance_Explained_Pietzner_Comparing_Soma_Olink.txt'), skip=3)
+
+ss<-read.delim(paste0(input_dir, '/ST5_Zanini_Variance_explained_SomaFenland_2024.txt'), skip=2)
+
+ol<-read.delim(paste0(input_dir, '/EV3_variance_explained_UKBB_olink.txt'))
+
+ss_key<-read.delim(paste0(input_dir, '/ST3_prot_key_soma_fenland_zanini.txt'), skip=2)
+
+ol_key<-read.delim(paste0(input_dir, '/EV2_prot_key_pietnzer_olink_ukbb.txt'), skip=2)
+ol_key<-ol_key%>%select(Assay, UniProt, HGNC.Symbol)
+
+ol <- ol %>%
+  rename_with(
+    ~ if_else(.x == "Assay", .x, paste0(.x, "_Olink")),
+    .cols = everything()
+  )
+
+ss <- ss %>%
+  rename_with(
+    ~ if_else(.x == "Target", .x, paste0(.x, "_Soma")),
+    .cols = everything()
+  )
+
+
+ol<-left_join(ol, ol_key, by=c("Assay"))
+ol<-ol%>%filter(UKB.strata_Olink=="All")
+
+ol<-ol %>%
+  group_by(Assay) %>%
+  slice_max(p.975_Olink, n = 1, with_ties = FALSE)
+
+
+prots<-inner_join(ss, ol, by=c("Target"="Assay"))
+
+prots <- prots %>%
+  mutate(across(
+    c(p.025_Olink, p.50_Olink, p.975_Olink),
+    ~ as.numeric(gsub("%", "", .))
+  ))
+
+prots
+
+var<-var%>%mutate(across(
+    c(`Explained.variance...SomaLogic`, `Explained.variance...Olink`, Difference),
+    ~ as.numeric(gsub("%", "", .))))
+
+top_var_expl<-var%>%filter(`Explained.variance...Olink`>15 & `Explained.variance...SomaLogic`>15 & Difference<10)
+
+top_var_expl_low_corr<-top_var_expl%>%filter(Correlation.Olink.SomaLogic<0.3)
+
+top_var_expl_neg_corr<-top_var_expl%>%filter(Correlation.Olink.SomaLogic<0)
+```
+
+
+```{r}
+prots%>%filter(Target %in%top_var_expl$Olink.assay)%>%
+  arrange(desc(Proportion.of.variance.explained_Soma))
+```
+
+
+```{r}
+prots%>%filter(Target %in%top_var_expl_low_corr$Olink.assay)%>%
+  arrange(desc(Proportion.of.variance.explained_Soma))
+```
+
+
+```{r}
+prots%>%filter(Target %in%top_var_expl_neg_corr$Olink.assay)%>%
+  arrange(desc(Proportion.of.variance.explained_Soma))%>%
+  dplyr::select(Target:id_Olink, p.975_Olink)
+```
+

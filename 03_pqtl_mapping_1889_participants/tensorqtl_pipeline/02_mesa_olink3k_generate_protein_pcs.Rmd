@@ -1,0 +1,144 @@
+---
+title: "mesa_olink3k_generate_protein_pcs"
+author: "J Nicholas"
+date: "2024-04-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# Read in inverse normal transformed proteomic measures
+dat<-read.delim(paste0(out_dir, '/MESA_olink3k_exam1_INVN.txt'))
+
+# Get rid of extra columns
+dat<-dat%>%select(NWDID,starts_with("OID"))
+
+# Make indivual's NWDIDs row names
+dat2 <- dat[,-1] # Subset data except for column 1. 
+rownames(dat2) <- dat[,1] # Make column 1 of the data the row names of subsetted dataframe.
+
+# Perform PCA using prcomp()
+pca_result <- prcomp(dat2, scale. = TRUE)
+
+# Extract the PC scores for each individual
+pc_values <- pca_result$x
+pc_values<-as.data.frame(pc_values)
+
+# Calculate the proportion of variance explained by each principal component
+variance_explained <- pca_result$sdev^2 / sum(pca_result$sdev^2)
+
+pc_values$NWDID<-rownames(pc_values)
+
+# Select the first 100 PC to write to a file
+pc_values<-pc_values%>%select(NWDID,PC1:PC100)
+
+pc_values<-pc_values %>%
+  rename_with(~paste0("Prot_", .), starts_with("PC"))
+
+write.table(pc_values, 
+              file = paste0(out_dir, '/MESA_olink3k_exam1_proteinPCs.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+pcs<-read.delim(paste0(out_dir, "/MESA_olink3k_exam1_proteinPCs.txt"))
+df<-read.delim(paste0(out_dir, "/mesa_olink3k_exam1_tensorqtl_covariates_for_trans_tensorqtl.txt"))
+participants<-read.delim(paste0(out_dir, '/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt'))
+
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+
+covar<-inner_join(participants, covar, by=c("sidno"))%>%
+  select(-age1c)
+
+df<-left_join(df, covar, by=c("NWDID"="SAMPLE_ID"))
+```
+```{r}
+library(ggplot2)
+library(dplyr)
+
+# Example: PC1 vs PC2 colored by age
+ggplot(df, aes(x = Prot_PC1, y = Prot_PC2, color = age1c)) +
+  geom_point(size = 3, alpha = 0.8) +
+  scale_color_viridis_c(option = "plasma") +  # nice continuous color scale
+  labs(
+    x = "Protein PC1",
+    y = "Protein PC2",
+    color = "Age (years)",
+    title = "Protein PCs Colored by Age"
+  ) +
+  theme_minimal(base_size = 14)
+
+```
+```{r}
+
+# Example: PC1 vs PC2 colored by age
+ggplot(df, aes(x = Prot_PC1, y = Prot_PC2, color = sex)) +
+  geom_point(size = 3, alpha = 0.8) +
+  scale_color_viridis_c(option = "plasma") +  # nice continuous color scale
+  labs(
+    x = "Protein PC1",
+    y = "Protein PC2",
+    color = "Sex",
+    title = "Protein PCs Colored by Sex"
+  ) +
+  theme_minimal(base_size = 14)
+
+```
+```{r}
+library(dplyr)
+library(ggplot2)
+
+df <- df %>%
+  mutate(
+    site = case_when(
+      site_3 == 1 ~ "Site 3",
+      site_4 == 1 ~ "Site 4",
+      site_5 == 1 ~ "Site 5",
+      site_6 == 1 ~ "Site 6",
+      site_7 == 1 ~ "Site 7",
+      site_8 == 1 ~ "Site 8",
+      TRUE ~ NA_character_
+    ),
+    site = factor(site)
+  )
+
+# Plot PC1 vs PC2 colored by site
+ggplot(df, aes(x = Prot_PC1, y = Prot_PC2, color = site)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(
+    x = "Protein PC1",
+    y = "Protein PC2",
+    color = "Site",
+    title = "Protein PCs Colored by Site"
+  ) +
+  theme_minimal(base_size = 14)
+
+```
+```{r}
+library(ggplot2)
+
+# Plot PC1 vs PC2 colored by egfr1c
+ggplot(df, aes(x = Prot_PC1, y = Prot_PC2, color = egfr1c)) +
+  geom_point(size = 3, alpha = 0.8) +
+  scale_color_viridis_c(option = "magma") +  # or "plasma", "viridis", etc.
+  labs(
+    x = "Protein PC1",
+    y = "Protein PC2",
+    color = "eGFR (mL/min/1.73 m²)",
+    title = "Protein PCs Colored by eGFR"
+  ) +
+  theme_minimal(base_size = 14)
+
+```
+

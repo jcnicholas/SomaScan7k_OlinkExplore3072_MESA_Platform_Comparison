@@ -1,0 +1,15 @@
+Methods: 
+
+1. For each protein of interest, obtain FASTA sequences of protein from UniProt. 
+    Will need 2 versions of these FASTAs (Reference isoform, alternate isoform)
+
+2. Enter sequences into AlphaFold. https://alphafoldserver.com/
+    Download zip files and upload to /proj space.
+    
+3. Open .cif files for both versions of the protein in a Pymol notebook.
+    Align protein structures using command align file1, file2
+    Highlight residue of interest using command sele resid enter_AA_position
+        Change show as to lines or ball+stick
+        Set color for highlighted amino acid using C tab
+    
+4. Alternate showing each protein structure. Save images of each structure. (File, export image as)

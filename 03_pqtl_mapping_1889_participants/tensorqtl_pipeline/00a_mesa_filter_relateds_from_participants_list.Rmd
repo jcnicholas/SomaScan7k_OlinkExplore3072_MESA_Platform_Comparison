@@ -1,0 +1,93 @@
+---
+title: "mesa_determine_relateds_from_pedigree"
+author: "J Nicholas"
+date: "2024-03-26"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+
+#install.packages("kinship2")
+
+#library(kinship2, lib.loc="/work/appscr/r/jnichol/RtmpXMtyoV/downloaded_packages")
+library(kinship2)
+```
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# Read in TOPMed pedigree data
+ped<-read.delim('/proj/yunligrp/dbGAP_topmed/longleaf/dbGaP-12526/91108/asp-topmed-dcc/exchange/phs001416_TOPMed_WGS_MESA/Pedigree/phs000209.v13.pht001109.v1.p3.MESA_Pedigree.MULTI.txt', skip=10) #3,735 -- pedigree only has data for participants who have a family member in study
+
+# Read in list of MESA participants with SomaScan 7k, Olink 3k, and WGS 
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_with_relateds.txt') 
+
+# From the pedigree, find everyone who is a father, mother, or a twin
+ped%>%filter(!MOTHER==0 | !FATHER==0 | !is.na(TWINID)) 
+
+# From the pedigree, find everyone who has a father, mother, or a twin AND a is subject in my study
+ped%>%filter(!MOTHER==0 | !FATHER==0 | !is.na(TWINID))%>%
+  filter(SUBJID%in%participants$sidno) 
+
+### START OF MADELINE'S CODE, which uses kinship2 functions to filter out relateds from each family
+
+# Make an indicator column to show whether a given person in pedigree is a subject in study (1 if yes, 0 if no)
+ped$avail <- ifelse(ped$SUBJID %in% participants$sidno, 1, 0)
+
+ped%>%filter(avail==1) #254 subjects in my study who are in pedigree
+ped%>%filter(avail==1)%>%distinct(FAMID) 
+
+
+ped%>%filter(avail==1)%>%
+  group_by(FAMID)%>%
+  filter(n()>1) 
+
+# Initialize an empty list to store individual pedigrees
+all_peds <- list()
+
+set.seed(123)
+subjects <- NULL
+
+for(family in unique(ped$FAMID)){
+  print(family)
+  # Select family
+  temp_fam <- ped[ped$FAMID==family,]
+  if(all(temp_fam$avail == 0)) {
+    # No data in family, can skip
+    next
+  }
+  temp_fam$affected <- as.double(rep(0, nrow(temp_fam)))
+  temp_fam$avail <- as.double(temp_fam$avail) 
+  ped1 <- pedigree(id=temp_fam$SUBJID, dadid=temp_fam$FATHER, momid=temp_fam$MOTHER, sex=temp_fam$SEX, affected=temp_fam$affected, status=temp_fam$avail) # make a pedigree for FAMID 
+  subs <- pedigree.unrelated(ped1, avail = temp_fam$avail) # Pull unrelated subjects who are in my study 
+  subjects <- c(subjects, subs) # Compile list of unrelated participants to keep in study (choosing one participant from each family)
+}
+
+# There are some subjects not in the pedigree
+# They are considered unrelated and can be added to our sample
+subs_not_in_ped <- participants %>% 
+  filter(!sidno %in% ped$SUBJID)
+
+# Now will manually add back in subjects who are in my study who DO have a family member 
+subs_to_add<-participants %>%
+  filter(sidno %in% subjects)
+
+participants_filtered<-rbind(subs_not_in_ped, subs_to_add) #1889
+
+participants_filtered%>%distinct(sidno)
+participants_filtered%>%distinct(SAMPLE_ID)
+
+n<-length(unique(participants_filtered$sidno))
+
+write.table(participants_filtered, 
+              file = paste0(out_dir, "/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

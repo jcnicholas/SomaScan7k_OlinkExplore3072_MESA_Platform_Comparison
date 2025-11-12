@@ -1,0 +1,415 @@
+---
+title: "01_join_cis_results_ALL_probes"
+author: "J Nicholas"
+date: "2024-05-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+GOAL OF THIS SCRIPT: 
+- Read in formatted SomaScan and Olink credible sets for all probes
+- Join SomaScan and Olink credible sets into one big dataframe 
+- Identify overlapping credible sets -- make indicator column
+- Identify platform-concordant vs. platform-discordant credible sets
+
+RESULTS OF THIS SCRIPT: 
+- One big dataframe that has all credible sets for SomaScan / Olink and overlapping
+- One dataframe with all variants in all soma/olink credible sets for WGSA input
+- One dataframe with all variants in all soma/olink credible sets for GTEx lookup input
+
+SEE END OF SCRIPT FOR A LIST OF COLUMNS GENERATED IN THIS SCRIPT. 
+
+```{r}
+# Set the output directory
+output_dir = "/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/01_joined_credible_sets/all_probes"
+
+# Read in formatted Olink significant cis-pQTL credible sets (final output of script 06b in tensorqtl pipeline)
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+# Read in formatted SomaScan significant cis-pQTL credible sets  (final output of script 06b in tensorqtl pipeline)
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+soma%>%filter(Entrez.Gene.Name=="FAS") # seq.9459.7 test trait to make sure I'm not losing things throughout the script
+soma%>%distinct(cs_id) #1871
+olink%>%distinct(cs_id) #1864
+
+# Read in correlation results
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt') 
+
+probes_to_keep<-corr%>%filter(pair_rank==1)
+```
+
+
+
+
+
+```{r}
+#### ASSESS SOMASCAN CREDIBLE SET OVERLAP WITH OLINK CREDIBLE SETS #### 
+
+## 1 - Find variant/UniProt matches that overlap Olink
+
+# Create an empty indicator column in 'soma'
+soma$indicator <- NA
+
+# Loop through each unique combination of 'UniProt' and 'variant_id' in 'soma'
+for (i in 1:nrow(soma)) {
+  UniProt <- soma$UniProt[i]
+  variant_id <- soma$variant_id[i]
+  
+  # Subset 'olink' based on the current 'UniProt' and 'variant_id'
+  subset_olink <- olink[olink$UniProt == UniProt & olink$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_olink) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    soma$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    soma$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by SomaScan Credible Set to check whether, for each credible set, any variant overlaps olink credible sets
+soma <- soma %>%
+  group_by(cs_id) %>%
+  mutate(soma_credible_sets_overlap_olink = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+ # mutate(n_soma_cs_variants_overlapping_olink_cs = sum(indicator == 1)) %>% -- not working for NUDT2 
+  ungroup()
+
+# Make a new indicator column to indicate UniProt ID has a significant association on Soma
+#soma$UniProt_significant_soma<-"yes"
+
+# Check
+soma%>%filter(soma_credible_sets_overlap_olink=="TRUE")
+
+
+#### ASSESS OLINK OVERLAP WITH SOMASCAN #### 
+
+# 1 - Create an empty indicator column in 'olink'
+olink$indicator <- NA
+
+# Loop through each unique combination of 'UniProt' and 'variant_id' in 'soma'
+for (i in 1:nrow(olink)) {
+  UniProt <- olink$UniProt[i]
+  variant_id <- olink$variant_id[i]
+  
+  # Subset 'soma' based on the current 'UniProt' and 'variant_id'
+  subset_soma <- soma[soma$UniProt == UniProt & soma$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_soma) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    olink$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    olink$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by 'UniProt' and 'cs_id_significant' to check whether, for each credible set, any variant overlaps somascan credible sets
+olink <- olink %>%
+  group_by(cs_id) %>%
+  mutate(olink_credible_sets_overlap_soma = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+#  mutate(n_olink_cs_variants_overlapping_soma_cs = sum(indicator == 1)) %>% - not working for NUDT2 -- fixed
+  ungroup()
+
+
+dat<-full_join(olink, soma, 
+          by=c("Entrez.Gene.Name", "UniProt", "variant_id", "af",
+               "start_distance", "ma_samples", "ma_count"), 
+          suffix=c("_olink", "_soma"))
+
+dat<-dat%>%select(cs_id_soma, cs_id_olink, Entrez.Gene.Name, 
+                  UniProt, variant_id, lead_soma, lead_olink, af, everything())
+```
+
+
+
+```{r}
+### CLEAN merged dataframe 
+
+# If credible sets overlap, fill in the NA values in credible set ID columns -- if credible sets overlap, all columns in cs_id_soma and cs_id_olink should contain the credible set IDs (even if the given variant is not in the row)
+
+dat <- dat %>%
+  group_by(cs_id_olink) %>%
+  
+  # Fill NA values in cs_id_soma based on non-NA cs_id_olink
+  mutate(cs_id_soma = ifelse(is.na(cs_id_soma) & !is.na(cs_id_olink) & any(!is.na(cs_id_soma)),
+                             first(na.omit(cs_id_soma)), cs_id_soma)) %>%
+  
+  
+  # Fill NA values in variants_per_credible_set_soma if both cs_id_olink and cs_id_soma are not NA
+  mutate(variants_per_credible_set_soma = ifelse(is.na(variants_per_credible_set_soma) & !is.na(cs_id_olink) & any(!is.na(cs_id_soma)),
+                                                 first(na.omit(variants_per_credible_set_soma)),
+                                                 variants_per_credible_set_soma)) %>%
+  
+  mutate(total_significant_credible_sets_per_probe_soma = ifelse(is.na(total_significant_credible_sets_per_probe_soma) & !is.na(cs_id_olink) & any(!is.na(cs_id_soma)),
+                                                 first(na.omit(total_significant_credible_sets_per_probe_soma)),
+                                                 total_significant_credible_sets_per_probe_soma)) %>%
+  
+  ungroup()%>%
+  
+  group_by(cs_id_soma) %>%
+  
+  # Fill NA values in cs_id_olink based on non-NA cs_id_soma
+  mutate(cs_id_olink = ifelse(is.na(cs_id_olink) & !is.na(cs_id_soma) & any(!is.na(cs_id_olink)),
+                              first(na.omit(cs_id_olink)), cs_id_olink)) %>%
+  
+  # Fill NA values in variants_per_credible_set_olink if cs_id_soma is not NA and any cs_id_olink is not NA
+  mutate(variants_per_credible_set_olink = ifelse(is.na(variants_per_credible_set_olink) & !is.na(cs_id_soma) & any(!is.na(cs_id_olink)),
+                                                  first(na.omit(variants_per_credible_set_olink)),
+                                                  variants_per_credible_set_olink)) %>%
+  
+  
+  mutate(total_significant_credible_sets_per_probe_olink = ifelse(is.na(total_significant_credible_sets_per_probe_olink) & !is.na(cs_id_soma) & any(!is.na(cs_id_olink)),
+                                                 first(na.omit(total_significant_credible_sets_per_probe_olink)),
+                                                 total_significant_credible_sets_per_probe_olink)) %>%
+  
+  ungroup()
+
+# Among overlapping credible sets, create indicator to denote the variants that are not in one-platform's credible set but are in the other platform's
+dat<-dat%>%mutate(lead_soma = ifelse((!is.na(cs_id_soma) & is.na(lead_soma)), "NOT_IN_CS", lead_soma))%>%
+  mutate(lead_olink = ifelse((!is.na(cs_id_olink) & is.na(lead_olink)), "NOT_IN_CS", lead_olink))
+
+# Fix credible_set_is_significant_soma indicator column so no NA
+dat<-dat%>%
+ mutate(credible_set_is_significant_soma=ifelse(!is.na(cs_id_soma), TRUE, FALSE))
+
+# Fix credible_set_is_significant_olink indicator column so no NA
+dat<-dat%>%
+ mutate(credible_set_is_significant_olink=ifelse(!is.na(cs_id_olink), TRUE, FALSE))
+```
+
+
+
+
+```{r}
+### Make indicator columns that will help with defining platform-concordant vs. platform-discordant credible sets
+
+### Platform concordant == credible sets overlap AND 
+
+# Create a clean indicator column to denote credible set overlap 
+dat<-dat%>%mutate(credible_sets_overlap = ifelse(!is.na(cs_id_soma) & !is.na(cs_id_olink),
+                                                          "TRUE",
+                                                          "NA"))%>%
+  mutate(credible_sets_overlap = ifelse(is.na(cs_id_soma) & !is.na(cs_id_olink),
+                                                          "OLINK_ONLY",
+                                                          credible_sets_overlap))%>%
+  mutate(credible_sets_overlap = ifelse(!is.na(cs_id_soma) & is.na(cs_id_olink),
+                                                          "SOMA_ONLY",
+                                                          credible_sets_overlap))
+
+# Make indicator column to denote if same lead variant in overlapping credible set
+dat<-dat%>%mutate(Same_lead=ifelse(credible_sets_overlap==TRUE & lead_soma==TRUE & lead_olink==TRUE, TRUE, FALSE))%>%
+  group_by(cs_id_soma, cs_id_olink)%>%
+  mutate(cs_have_same_lead=ifelse(any(Same_lead==TRUE), TRUE, FALSE))%>%
+  ungroup()%>%
+  mutate(cs_have_same_lead=ifelse(cs_have_same_lead==FALSE & credible_sets_overlap=="SOMA_ONLY", "SOMA_ONLY", cs_have_same_lead))%>%
+  mutate(cs_have_same_lead=ifelse(cs_have_same_lead==FALSE & credible_sets_overlap=="OLINK_ONLY", "OLINK", cs_have_same_lead))
+
+
+# Create new dataframe for counting the number of overlapping variants 
+count_overlapping_variants<-dat%>%filter(credible_sets_overlap=="TRUE")%>%
+  filter(lead_soma==TRUE| lead_soma==FALSE)%>%
+  filter(lead_olink==TRUE| lead_olink==FALSE)
+
+# Generate counts of the number of overlapping variants 
+count_overlapping_variants <- count_overlapping_variants %>%
+  group_by(cs_id_soma, cs_id_olink) %>%
+  mutate(overlapping_variants = n_distinct(variant_id)) %>%
+  distinct(cs_id_soma, cs_id_olink, overlapping_variants)%>%
+  ungroup()
+
+# Join counts of overlapping variants into existing dataframe 
+dat<-left_join(dat, count_overlapping_variants, by=c("cs_id_soma", "cs_id_olink"))
+
+
+# Make dataframe with column to denote direction of Soma lead variant association
+direction_cs_soma<-dat%>% #Create new dataframe of somascan credible sets that overlap olink -- will filter to leads
+  group_by(cs_id_soma)%>%
+  filter(lead_soma==TRUE)%>% #Filter to lead variants
+  mutate(soma_direction=ifelse(slope_soma>0, 1, -1))%>% # Make a column to denote the direction by which lead variant associated
+  distinct(cs_id_soma, .keep_all=T)%>%
+  select(cs_id_soma, soma_direction)
+
+# Make dataframe with column to denote direction of Olink lead variant association
+direction_cs_olink<-dat%>% #Create new dataframe of Olink credible sets that overlap SomaScan  -- will filter to leads
+  group_by(cs_id_olink)%>%
+  filter(lead_olink==TRUE)%>% #Filter to lead variants
+  mutate(olink_direction=ifelse(slope_olink>0, 1, -1))%>% # Make a column to denote the direction by which lead variant associated
+  distinct(cs_id_olink, .keep_all=T)%>%
+  select(cs_id_olink, olink_direction)
+
+# Make dataframe with column to denote Olink credible sets that contain the SomaScan lead
+soma_lead_in_olink<-dat%>%filter(lead_soma==TRUE)%>%
+  filter(!is.na(cs_id_olink))%>%
+  group_by(cs_id_olink)%>%
+  mutate(soma_lead_in_olink_cs = ifelse(lead_soma==TRUE & !lead_olink=="NOT_IN_CS", TRUE, FALSE))%>%
+  distinct(cs_id_soma, cs_id_olink,soma_lead_in_olink_cs)
+  
+# Make dataframe with column to denote SomaScan credible sets that contain the Olink lead
+olink_lead_in_soma<-dat%>%filter(lead_olink==TRUE)%>%
+  filter(!is.na(cs_id_soma))%>%
+  group_by(cs_id_soma)%>%
+  mutate(olink_lead_in_soma_cs=ifelse(lead_olink==TRUE & !lead_soma=="NOT_IN_CS", TRUE, FALSE))%>%
+  distinct(cs_id_soma, cs_id_olink, olink_lead_in_soma_cs)
+
+
+# Make indicator column to denote whether the lead variants for each platform are concordant with the other platform
+
+## SOMASCAN
+soma_lead_platform_concordant<-dat%>%filter(lead_soma==TRUE)%>%
+  mutate(soma_lead_platform_concordant=ifelse(lead_soma==TRUE & (lead_olink ==TRUE | lead_olink==FALSE) & 
+                                                     (slope_soma>0 & slope_olink>0) | (slope_soma<0 & slope_olink<0), TRUE, FALSE))%>%
+  mutate(soma_lead_platform_concordant=ifelse(lead_soma==TRUE & lead_olink=="NOT_IN_CS", "LEAD_NOT_IN_CS", soma_lead_platform_concordant))%>%
+  distinct(cs_id_soma, .keep_all = T)%>%
+  select(cs_id_soma, soma_lead_platform_concordant)
+  
+## OLINK
+olink_lead_platform_concordant<-dat%>%filter(lead_olink==TRUE)%>%
+  mutate(olink_lead_platform_concordant=ifelse(lead_olink==TRUE & (lead_soma ==TRUE | lead_soma ==FALSE) & 
+                                                     (slope_soma>0 & slope_olink>0) | (slope_soma<0 & slope_olink<0), TRUE, FALSE))%>%
+    mutate(olink_lead_platform_concordant=ifelse(lead_olink==TRUE & lead_soma=="NOT_IN_CS", "LEAD_NOT_IN_CS", olink_lead_platform_concordant))%>%
+    distinct(cs_id_olink, .keep_all = T)%>%
+  select(cs_id_olink, olink_lead_platform_concordant)
+
+
+# Join new indicator columns into original dataframe 
+dat<-left_join(dat, direction_cs_soma, by="cs_id_soma")
+dat<-left_join(dat, direction_cs_olink, by="cs_id_olink")
+
+dat<-left_join(dat, soma_lead_in_olink, by=c("cs_id_olink", "cs_id_soma"))
+dat<-left_join(dat, olink_lead_in_soma, by=c("cs_id_soma", "cs_id_olink"))
+
+dat<-left_join(dat, soma_lead_platform_concordant, by=c("cs_id_soma"))
+dat<-left_join(dat, olink_lead_platform_concordant, by=c("cs_id_olink"))
+
+
+# Update 'olink_lead_in_soma_cs' and 'soma_lead_in_olink_cs' indicator columns so NA values are false
+dat<-dat%>%mutate(olink_lead_in_soma_cs=ifelse(credible_sets_overlap=="OLINK_ONLY" & 
+                                                 is.na(olink_lead_in_soma_cs), 
+                                               "OLINK_SPECIFIC_CS", 
+                                               olink_lead_in_soma_cs))%>%
+  mutate(soma_lead_in_olink_cs=ifelse(credible_sets_overlap=="SOMA_ONLY" & 
+                                        is.na(soma_lead_in_olink_cs), 
+                                      "SOMA_SPECIFIC_CS", 
+                                      soma_lead_in_olink_cs))
+```
+
+```{r}
+# Platform discordant definition: credible sets overlap between platforms, lead_soma and lead_olink have different directions of effect, lead variant from at least one platform is in the other platform's credible set, and association statistics at the lead variant for each platform are platform discordant (even if the lead for one platform is not the lead for the other)
+
+# Create a dataframe that is filtered to platform discordant credible sets
+discordant<-dat%>%filter(credible_sets_overlap=="TRUE")%>%
+  filter(!soma_direction==olink_direction) %>% # leads are discordant (soma_direction and olink_direction columns indicate direction of the leads)
+  filter(olink_lead_platform_concordant=="LEAD_NOT_IN_CS" | olink_lead_platform_concordant=="FALSE")%>% # make sure slope_soma and slope_olink discordant at olink lead or the lead is not in the credible set
+  filter(soma_lead_platform_concordant=="LEAD_NOT_IN_CS" | soma_lead_platform_concordant=="FALSE")%>% # make sure slope_soma and slope_olink discordant at soma lead or the lead is not in the credible set
+  filter(!(soma_lead_platform_concordant=="LEAD_NOT_IN_CS" & olink_lead_platform_concordant=="LEAD_NOT_IN_CS"))%>% # remove cases where both credible sets do not have lead variant present in other platform's credible set
+  filter((lead_soma=="TRUE" & (lead_olink=="TRUE"|lead_olink=="FALSE"|lead_olink=="LEAD_NOT_IN_CS")) | 
+                            (lead_olink=="TRUE" & (lead_soma=="TRUE"|lead_soma=="FALSE"|lead_soma=="LEAD_NOT_IN_CS"))
+                            )%>% 
+  distinct(cs_id_soma, cs_id_olink, .keep_all = T)  
+
+discordant%>%filter(SeqId_Soma%in%probes_to_keep$SeqId & OlinkID%in%probes_to_keep$OlinkID) #21
+```
+
+
+```{r}
+# Platform concordant definition: credible sets overlap between platforms, lead_soma and lead_olink are platform concordant, lead variant from at least one platform is in the other platform's credible set, and association statistics at the lead variant for each platform are platform discordant (even if the lead for one platform is not the lead for the other)
+
+# Create a dataframe that is filtered to platform discordant credible sets
+concordant<-dat%>%filter(credible_sets_overlap=="TRUE")%>%
+  filter(soma_direction==olink_direction) %>% # leads are concordant
+  filter(olink_lead_platform_concordant=="LEAD_NOT_IN_CS" | olink_lead_platform_concordant=="TRUE")%>% # slope_olink and slope_soma concordant at Olink lead or lead not in credible set
+  filter(soma_lead_platform_concordant=="LEAD_NOT_IN_CS" | soma_lead_platform_concordant=="TRUE")%>% # slope_soma and slope_olink concordant at Soma lead or lead not in credible set
+  distinct(cs_id_soma, cs_id_olink, .keep_all = T)
+
+dat<-dat%>%mutate(concordant=ifelse(cs_id_soma %in% concordant$cs_id_soma & cs_id_olink %in% concordant$cs_id_olink, TRUE, NA))%>%
+  mutate(concordant=ifelse(cs_id_soma %in% discordant$cs_id_soma & cs_id_olink %in% discordant$cs_id_olink, FALSE, concordant))%>%
+  mutate(concordant=ifelse(is.na(concordant) & credible_sets_overlap=="SOMA_ONLY", "SOMA_ONLY", concordant))%>%
+  mutate(concordant=ifelse(is.na(concordant) & credible_sets_overlap=="OLINK_ONLY", "OLINK_ONLY", concordant))
+
+table(dat$concordant)
+```
+
+```{r}
+# Make key with proteins that correspond to the most correlated probe pair per uniprot ID
+probes_to_keep<-corr%>%filter(pair_rank==1)
+
+# Make indicator column that denotes what the most correlated SeqID / Olink ID pair for a given uniprot is 
+probes_to_keep<-probes_to_keep%>%select(SeqId, OlinkID, UniProt, correlation)%>%
+  rename('SeqId_Most_Correlated'='SeqId')%>%
+  rename('OlinkID_Most_Correlated'='OlinkID')
+#%>% rename('Highest_Inter_Platform_Correlation'='correlation')
+
+# Integrate this column into the dataframe
+dat<-left_join(dat, probes_to_keep, by="UniProt")
+```
+
+
+```{r}
+### GENERATE DATAFRAME WITH VARIANTS FOR WGSA INPUT #### 
+wgsa_variants<-dat%>%select(variant_id)
+
+wgsa_variants$id<-wgsa_variants$variant_id
+
+wgsa_variants <- wgsa_variants %>% 
+        tidyr::separate(col=variant_id, 
+        into=c("#chr", "pos", "ref", "alt"), sep=":")
+
+# WGSA needs title row to work right
+wgsa_variants<-wgsa_variants%>%select("#chr", "pos", "ref", "alt", "id")
+
+wgsa_variants$`#chr`<-gsub('chr', '', wgsa_variants$`#chr`)
+
+wgsa_variants$id<-gsub('chr', '', wgsa_variants$id)
+
+wgsa_variants$id<-gsub(':', '_', wgsa_variants$id)
+
+wgsa_variants<-wgsa_variants%>%distinct(id, .keep_all=T)
+
+n_variants <- length(unique(wgsa_variants$id))
+```
+
+```{r}
+### GENERATE DATAFRAME WITH VARIANTS FOR GTEX LOOKUPS #### 
+gtex<-paste0('chr', 
+                     wgsa_variants$`#chr`, '_', 
+                     wgsa_variants$pos, '_', 
+                     wgsa_variants$ref, '_', 
+                     wgsa_variants$alt, '_b38')
+
+gtex_flipped<-paste0('chr', 
+                     wgsa_variants$`#chr`, '_', 
+                     wgsa_variants$pos, '_', 
+                     wgsa_variants$alt, '_', 
+                     wgsa_variants$ref, '_b38')
+
+gtex<-as.data.frame(gtex, header=F)
+gtex_flipped<-as.data.frame(gtex_flipped, header=F)
+
+colnames(gtex)[colnames(gtex) == 'gtex'] <- 'SNP'
+colnames(gtex_flipped)[colnames(gtex_flipped) == 'gtex_flipped'] <- 'SNP'
+
+gtex_snps<-rbind(gtex, gtex_flipped)
+```
+
+
+
+```{r}
+write.table(dat, 
+              file = paste0(output_dir,'/mesa_cispqtl_ALL_PROBES_significant_credible_sets_removed_ld_joined_not_annotated_', n_variants, '.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+

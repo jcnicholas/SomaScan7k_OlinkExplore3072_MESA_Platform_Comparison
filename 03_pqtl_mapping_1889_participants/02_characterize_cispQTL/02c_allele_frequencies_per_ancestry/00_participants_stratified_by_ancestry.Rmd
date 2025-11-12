@@ -1,0 +1,77 @@
+---
+title: "00_participants_stratified_by_ancestry"
+author: "J Nicholas"
+date: "2024-12-11"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+out_dir= "/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/per_ancestry_cluster_n1889"
+
+ids<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_WGS_assigned_ancestry.txt')
+
+
+ids$SAMPLE_ID1<-ids$SAMPLE_ID
+
+ids_w_ancestry<-inner_join(ids, ancestry)
+
+ids_w_ancestry<-ids_w_ancestry%>%select(SAMPLE_ID, SAMPLE_ID1, Ancestry)
+
+
+afr<-subset(ids_w_ancestry, Ancestry=="AFR")
+eur<-subset(ids_w_ancestry, Ancestry=="EUR")
+eas<-subset(ids_w_ancestry, Ancestry=="EAS")
+amr<-subset(ids_w_ancestry, Ancestry=="AMR")
+
+afr<-afr%>%select(SAMPLE_ID1, SAMPLE_ID)
+eur<-eur%>%select(SAMPLE_ID1, SAMPLE_ID)
+eas<-eas%>%select(SAMPLE_ID1, SAMPLE_ID)
+amr<-amr%>%select(SAMPLE_ID1, SAMPLE_ID)
+
+all<-ids%>%select(SAMPLE_ID1, SAMPLE_ID)
+
+
+write.table(afr, 
+              file = paste0(out_dir, '/AFR_n', n_distinct(afr$SAMPLE_ID), '.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(eur, 
+              file = paste0(out_dir, '/EUR_n', n_distinct(eur$SAMPLE_ID), '.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(eas, 
+              file = paste0(out_dir, '/EAS_n', n_distinct(eas$SAMPLE_ID), '.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(amr, 
+              file = paste0(out_dir, '/AMR_n', n_distinct(amr$SAMPLE_ID), '.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(all, 
+              file = paste0(out_dir, '/ALL_n', n_distinct(all$SAMPLE_ID), '.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+

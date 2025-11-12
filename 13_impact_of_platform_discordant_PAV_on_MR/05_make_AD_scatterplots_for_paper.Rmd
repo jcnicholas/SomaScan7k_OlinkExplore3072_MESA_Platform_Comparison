@@ -1,0 +1,266 @@
+---
+title: "make_AD_scatterplot_for_paper_final_PDF"
+output: html_document
+date: "2025-11-07"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+all<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/soma_olink_AD_MR_all_cispQTL_instruments.txt')
+
+nodisc<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/soma_olink_AD_MR_no_discordant_PAV_instruments.txt')
+
+nopav<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/soma_olink_AD_MR_no_discordant_or_plat_specific_PAV_instruments.txt')
+
+outdir <- "/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/images_for_manuscript/v2"
+```
+
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+
+# Make sure output directory exists
+dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+
+# List of datasets to iterate over
+mr_list <- list(
+  all   = all,
+  nodisc = nodisc,
+  nopav  = nopav
+)
+
+plot_mr_scatter <- function(dat, tag, outdir) {
+  # Filter to significant on at least one platform
+  mr_cis_all_sig <- dat %>%
+    filter(P_value_Soma < 0.05 | P_value_Olink < 0.05)
+
+  if (nrow(mr_cis_all_sig) == 0L) {
+    message("No significant results for ", tag, ", skipping.")
+    return(invisible(NULL))
+  }
+
+  # Top genes by combined magnitude
+  top_genes <- mr_cis_all_sig %>%
+    mutate(strength = pmax(abs(Estimate_Soma), abs(Estimate_Olink))) %>%
+    slice_max(order_by = strength, n = 10) %>%
+    dplyr::select(-strength)
+
+  # Top by each platform
+  top_genes_2 <- mr_cis_all_sig %>%
+    slice_max(order_by = abs(Estimate_Olink), n = 10)
+
+  top_genes_3 <- mr_cis_all_sig %>%
+    slice_max(order_by = abs(Estimate_Soma), n = 10)
+
+  # Optional PAV-based top genes (only if those columns exist)
+  if (all(c("Any_PAV_Signal_Soma", "Any_PAV_Signal_Olink") %in% names(mr_cis_all_sig))) {
+    top_genes_4 <- mr_cis_all_sig %>%
+      filter(Any_PAV_Signal_Soma == TRUE) %>%
+      slice_max(order_by = abs(Estimate_Soma), n = 5)
+
+    top_genes_5 <- mr_cis_all_sig %>%
+      filter(Any_PAV_Signal_Olink == TRUE) %>%
+      slice_max(order_by = abs(Estimate_Olink), n = 5)
+  } else {
+    top_genes_4 <- mr_cis_all_sig[0, ]
+    top_genes_5 <- mr_cis_all_sig[0, ]
+  }
+
+  # Discordant directions
+  discordant_genes <- mr_cis_all_sig %>%
+    filter((Estimate_Soma > 0 & Estimate_Olink < 0) |
+             (Estimate_Soma < 0 & Estimate_Olink > 0))
+
+  # Always highlight these genes if present
+  genes_to_highlight <- mr_cis_all_sig %>%
+    filter(Gene %in% c("PILRA", "HDGF", "SWAP70"))
+
+  # Combine & de-duplicate
+  top_genes_plot <- bind_rows(
+    top_genes,
+    discordant_genes,
+    genes_to_highlight,
+    top_genes_3,
+    top_genes_2,
+    top_genes_5,
+    top_genes_4
+  ) %>%
+    distinct(Gene, .keep_all = TRUE)
+
+  # Correlation label
+  cor_val   <- cor(mr_cis_all_sig$Estimate_Soma, mr_cis_all_sig$Estimate_Olink,
+                   use = "complete.obs")
+  cor_label <- paste0("r = ", round(cor_val, 2))
+
+  # Output file name
+  outfile <- file.path(outdir, paste0("mr_cis_", tag, "_instruments_sig_scatter.pdf"))
+
+  # Open PDF and guarantee closure
+  pdf(outfile, width = 6, height = 6)
+  on.exit(dev.off(), add = TRUE)
+
+  p <- ggplot(mr_cis_all_sig, aes(x = Estimate_Soma, y = Estimate_Olink)) +
+    geom_point(aes(color = Significance_Origin, shape = PAV_category), size = 2) +
+    scale_color_manual(values = c(
+      "Both"            = "purple",
+      "Soma only"       = "red",
+      "Olink only"      = "blue",
+      "Not Significant" = "gray50"
+    )) +
+    scale_shape_manual(values = c(
+      "Both"      = 15,  # square
+      "Soma only" = 17,  # triangle
+      "Olink only" = 18, # diamond
+      "Neither"   = 16   # circle
+    )) +
+    geom_text_repel(
+      data = top_genes_plot,
+      aes(label = Gene),
+      size = 3,
+      max.overlaps = 50
+    ) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "gray30") +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "gray30") +
+    scale_x_continuous(limits = c(-0.4, 0.4)) +
+    scale_y_continuous(limits = c(-0.4, 0.4)) +
+    coord_fixed() +
+    labs(
+      x = "Soma Estimate",
+      y = "Olink Estimate",
+      color = "Significance",
+      shape = "PAV Signal"
+    ) +
+    annotate("text", x = 0.25, y = -0.32, label = cor_label,
+             hjust = 0, size = 5) +
+    theme_minimal(base_size = 13) +
+    theme(
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      panel.border     = element_blank(),
+      axis.line        = element_line(color = "black"),
+      axis.ticks       = element_line(color = "black")
+    )
+
+  print(p)
+  message("Wrote: ", outfile)
+}
+
+# Run for all three datasets
+for (tag in names(mr_list)) {
+  plot_mr_scatter(mr_list[[tag]], tag, outdir)
+}
+
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+
+# Make sure output directory exists
+dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+
+# List of datasets to iterate over
+mr_list <- list(
+  all   = all,
+  nodisc = nodisc,
+  nopav  = nopav
+)
+
+plot_mr_scatter <- function(dat, tag, outdir) {
+  # Filter to significant on at least one platform
+  mr_cis_all_sig <- dat %>%
+    filter(P_value_Soma < 0.05 | P_value_Olink < 0.05)
+
+  if (nrow(mr_cis_all_sig) == 0L) {
+    message("No significant results for ", tag, ", skipping.")
+    return(invisible(NULL))
+  }
+
+  # Top genes by combined magnitude (label fewer: n = 8)
+  top_genes <- mr_cis_all_sig %>%
+    mutate(strength = pmax(abs(Estimate_Soma), abs(Estimate_Olink))) %>%
+    slice_max(order_by = strength, n = 16) %>%
+    select(-strength)
+
+  # Always highlight specific genes if present
+  genes_to_highlight <- mr_cis_all_sig %>%
+    filter(Gene %in% c("PILRA", "HDGF", "SWAP70"))
+
+  # Combine and deduplicate
+  top_genes_plot <- bind_rows(top_genes, genes_to_highlight) %>%
+    distinct(Gene, .keep_all = TRUE)
+
+  # Correlation label
+  cor_val   <- cor(mr_cis_all_sig$Estimate_Soma, mr_cis_all_sig$Estimate_Olink,
+                   use = "complete.obs")
+  cor_label <- paste0("r = ", round(cor_val, 2))
+
+  # Output file name
+  outfile <- file.path(outdir, paste0("mr_cis_", tag, "_instruments_sig_scatter.pdf"))
+
+  # Open PDF and guarantee closure
+  pdf(outfile, width = 6, height = 6)
+  on.exit(dev.off(), add = TRUE)
+
+  p <- ggplot(mr_cis_all_sig, aes(x = Estimate_Soma, y = Estimate_Olink)) +
+    geom_point(aes(color = Significance_Origin, shape = PAV_category), size = 2) +
+    scale_color_manual(values = c(
+      "Both"            = "purple",
+      "Soma only"       = "red",
+      "Olink only"      = "blue",
+      "Not Significant" = "gray50"
+    )) +
+    scale_shape_manual(values = c(
+      "Both"      = 15,
+      "Soma only" = 17,
+      "Olink only" = 18,
+      "Neither"   = 16
+    )) +
+    geom_text_repel(
+      data = top_genes_plot,
+      aes(label = Gene),
+      size = 4,
+      max.overlaps = 30       # fewer overlaps allowed → fewer labels
+    ) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "gray30") +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "gray30") +
+    scale_x_continuous(limits = c(-0.4, 0.4)) +
+    scale_y_continuous(limits = c(-0.4, 0.4)) +
+    coord_fixed() +
+    labs(
+      x = "Soma Estimate",
+      y = "Olink Estimate",
+      color = "Significance",
+      shape = "PAV Instrument"
+    ) +
+    annotate("text", x = 0.25, y = -0.32, label = cor_label,
+             hjust = 0, size = 5) +
+    theme_minimal(base_size = 16) +
+    theme(
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      panel.border     = element_blank(),
+      axis.line        = element_line(color = "black"),
+      axis.ticks       = element_line(color = "black")
+    )
+
+  print(p)
+  message("Wrote: ", outfile)
+}
+
+# Run for all three datasets
+for (tag in names(mr_list)) {
+  plot_mr_scatter(mr_list[[tag]], tag, outdir)
+}
+
+```
+
+

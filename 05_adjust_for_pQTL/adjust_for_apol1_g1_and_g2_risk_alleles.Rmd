@@ -1,0 +1,282 @@
+---
+title: "adjust_for_apol1_G1_and_G2_risk_alleles"
+author: "J Nicholas"
+date: "2024-12-06"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+# Define the snp directory
+snp_dir<-"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2"
+
+# Define output directory
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/adjusting_for_pavs/apol1_risk_factors"
+
+# Read in full cispQTL results
+#dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/04_annotated_credible_sets/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+# Read in inverse normal transformed somascan data
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/formatted_input_data/mesa_soma7k_invn_n1923_with_covar_09232024.txt')
+
+# Read in inverse normal transformed olink data
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/formatted_input_data/mesa_olink3k_invn_n1923_with_covar_09232024.txt')
+
+# Extract SeqIds from pavs$SeqId
+SeqIds <- c("seq.11510.31", "seq.11510.51")
+OlinkIDs <- c("OID30708")
+```
+
+```{r}
+pavs_to_adjust_for <- data.frame(
+  variant_id = c("chr22:36265860:A:G", "chr22:36265988:T:G", "chr22:36259617:A:T"))
+
+# Remove "chr" and replace ":" with "_"
+pavs_to_adjust_for$variant_id <- gsub("^chr", "", pavs_to_adjust_for$variant_id) # Remove "chr"
+pavs_to_adjust_for$variant_id <- gsub(":", "_", pavs_to_adjust_for$variant_id)   # Replace ":" with "_"
+
+# Remove "chr" and replace ":" with "_"
+pavs_to_adjust_for$variant_id <- gsub("^chr", "", pavs_to_adjust_for$variant_id) # Remove "chr"
+pavs_to_adjust_for$variant_id <- gsub(":", "_", pavs_to_adjust_for$variant_id)   # Replace ":" with "_"
+
+
+write.table(pavs_to_adjust_for, 
+             paste0(snp_dir,'/snps_to_extract.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+#```{r}
+### STEP 2: Extract specified SNPs by writing shell script ### 
+
+# Define the bash script content
+bash_script <- "#!/bin/bash
+#SBATCH --job-name extract_snps
+#SBATCH -N 1
+#SBATCH -t 80:00:00
+#SBATCH --mem=60g
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=jnicholas@unc.edu
+#SBATCH --output=/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/log/extract_snps_%a.log
+#SBATCH --error=/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/log/extract_snps_%a.err
+
+source ~/.bashrc
+
+# Load the required module
+module load plink/1.90b3
+
+# Define the base directory for the bfile
+base_dir=\"/proj/raffieldlab/users/mgillman/data/MESA/wgs/bed/topmed.freeze.10b.chr\"
+
+# Define the output directory
+output_dir=\"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/\"
+
+# Read SNP IDs from the file
+snp_file=\"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/snps_to_extract.txt\"
+while IFS= read -r snp; do
+  # Extract chromosome number from the SNP ID
+  chr=$(echo \"$snp\" | cut -d'_' -f1)
+  
+  # Construct the bfile path
+  bfile=\"${base_dir}${chr}.n7872.MESA.pass\"
+  
+  # Construct the output file name
+  output_file=\"${output_dir}/$(echo \"$snp\" | sed 's/_/./g')\"
+  
+  # Run the plink command
+  plink --bfile \"$bfile\" --recodeA --out \"$output_file\" --snps \"$snp\"
+done < \"$snp_file\"
+"
+
+# Write the bash script to a file
+writeLines(bash_script, "/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/extract_snps.sh")
+
+# Make the script executable
+system("chmod +x /proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/extract_snps.sh")
+
+# Run the script
+system("sbatch /proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/apol1_g1_g2/extract_snps.sh")
+
+#```
+
+
+```{r}
+#### STEP 3: Compile genotype data. Read all files ending in .raw into R, merge files together to get one dataframe with individual id and genotype at given snps ####
+
+# Load the necessary package
+library(data.table)
+
+# Get a list of all .raw files in the directory
+file_list <- list.files(path = snp_dir, pattern = "\\.raw$", full.names = TRUE)
+
+# Initialize an empty list to store data tables
+data_list <- list()
+
+# Loop through each file and read it in, removing the specified columns
+for (file in file_list) {
+  dt <- fread(file)
+  # Remove the specified columns if they exist in the data table
+  columns_to_remove <- c("FID", "PAT", "MAT", "SEX", "PHENOTYPE")
+  dt <- dt[, !columns_to_remove, with = FALSE]
+  # Append the cleaned data table to the list
+  data_list[[length(data_list) + 1]] <- dt
+}
+
+# Function to merge two data tables based on the IID column
+merge_data_tables <- function(dt1, dt2) {
+  merge(dt1, dt2, by = "IID", all = TRUE)
+}
+
+# Reduce the list of data tables by merging them iteratively
+snp_data <- Reduce(merge_data_tables, data_list)
+
+### CLEAN UP COLUMN NAMES ###
+# Get the current column names
+col_names <- colnames(snp_data)
+
+# Modify column names by removing everything after the fourth underscore
+new_col_names <- gsub("^([^_]+_[^_]+_[^_]+_[^_]+)_.+$", "\\1", col_names)
+
+# Rename the columns
+colnames(snp_data) <- new_col_names
+```
+
+```{r}
+### Step 4: Clean up proteomics data input
+
+### SELECT SOMA COLUMN WITH TRAITS WE ARE ASSESSING ###
+
+
+# Select columns from soma based on SeqIds
+soma_selected_columns <- c("sidno","NWDID", "age1c", "race1c", "bmi1c", "SEX", "site1c", "diabet1", "PlateId", SeqIds)
+
+# Slim down soma data frame
+soma <- soma %>%
+  select(one_of(soma_selected_columns))
+
+### SELECT OLINK COLUMNS WITH TRAITS WE ARE ASSESSING ###
+
+
+# Select columns from soma based on SeqIds
+olink_selected_columns <- c("sidno","NWDID", "age1c", "race1c", "SEX",  "bmi1c", "site1c", "diabet1", "PlateID", OlinkIDs)
+
+# Slim down olink data frame
+olink <- olink %>%
+  select(one_of(olink_selected_columns))
+```
+
+```{r}
+# Initialize an empty dataframe to store results
+output_df_soma <- data.frame(VariantID = character(),
+                        SeqID = character(),
+                        Soma = numeric(),
+                        Soma_Residual = numeric(),
+                        IID = character(),
+                        stringsAsFactors = FALSE)
+
+output_df_olink <- data.frame(VariantID = character(),
+                        OlinkID = character(),
+                        Olink = numeric(),
+                        Olink_Residual = numeric(),
+                        IID = character(),
+                        stringsAsFactors = FALSE)
+
+pavs<-pavs_to_adjust_for
+
+
+# Expand pavs to create all combinations
+expanded_pavs <- expand.grid(variant_id = pavs$variant_id, SeqId = SeqIds, OlinkID = OlinkIDs)
+
+# Add the combinations back to the pavs data frame
+pavs <- merge(pavs, expanded_pavs, by = "variant_id", all = TRUE)
+
+# Process each unique SeqId
+for (seq_id in unique(pavs$SeqId)) {
+  # Get all unique SNPs associated with the current SeqId
+  associated_snps <- pavs[pavs$SeqId == seq_id, "variant_id"]
+  
+  # Create the formula for joint regression
+  snp_cols <- paste0("`", associated_snps, "`", collapse = " + ")
+  formula_soma <- as.formula(paste0(seq_id, " ~ ", snp_cols))
+  
+  # Subset data
+  subset_snp <- snp_data %>% select("IID", all_of(associated_snps))
+  subset_soma <- soma %>% select("NWDID", seq_id)
+  
+  merged_soma <- merge(subset_snp, subset_soma, by.x = "IID", by.y = "NWDID")
+  
+  if (ncol(merged_soma) > 2) {
+    # Perform joint regression for Soma
+    lm_soma <- lm(formula_soma, data = merged_soma)
+    residuals_soma <- residuals(lm_soma)
+    merged_soma$Soma_Residual <- residuals_soma
+    
+    # Append results to output_df for Soma
+    output_df_soma <- rbind(output_df_soma, data.frame(VariantID = paste(associated_snps, collapse = ","),
+                                             SeqID = seq_id,
+                                             Soma = merged_soma[[seq_id]],
+                                             Soma_Residual = merged_soma$Soma_Residual,
+                                             IID = merged_soma$IID))
+  }
+}
+
+# Process each unique OlinkID
+for (olink_id in unique(pavs$OlinkID)) {
+  # Get all unique SNPs associated with the current OlinkID
+  associated_snps <- pavs[pavs$OlinkID == olink_id, "variant_id"] 
+  associated_snps <- unique(associated_snps)
+
+  # Create the formula for joint regression
+  snp_cols <- paste0("`", associated_snps, "`", collapse = " + ")
+  formula_olink <- as.formula(paste0(olink_id, " ~ ", snp_cols))
+  
+  # Subset data
+  subset_snp <- snp_data %>% select("IID", all_of(associated_snps))
+  subset_olink <- olink %>% select("NWDID", olink_id)
+  
+  merged_olink <- merge(subset_snp, subset_olink, by.x = "IID", by.y = "NWDID")
+  
+  if (ncol(merged_olink) > 2) {
+    # Perform joint regression for Olink
+    lm_olink <- lm(formula_olink, data = merged_olink)
+    residuals_olink <- residuals(lm_olink)
+    merged_olink$Olink_Residual <- residuals_olink
+    
+    # Append results to output_df for Olink
+    output_df_olink <- rbind(output_df_olink, data.frame(VariantID = paste(associated_snps, collapse = ","),
+                                             OlinkID = olink_id,
+                                             Olink = merged_olink[[olink_id]],
+                                             Olink_Residual = merged_olink$Olink_Residual,
+                                             IID = merged_olink$IID))
+  }
+}
+
+pavs$variant_id<-NULL
+pavs<-pavs%>%distinct(SeqId, OlinkID)
+
+output_df_soma<-left_join(output_df_soma, pavs, by=c("SeqID"="SeqId"))
+
+output_df_olink<-left_join(output_df_olink, pavs, by=c("OlinkID"))
+
+
+output_df<-inner_join(output_df_soma, output_df_olink, by=c("VariantID", "SeqID"="SeqId", "OlinkID", "IID"))
+
+write.table(output_df, 
+             file = paste0(output_dir, '/mesa_soma7k_olink3k_apol1_measures_adj_for_apol1_G1_and_G2_proxy.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+

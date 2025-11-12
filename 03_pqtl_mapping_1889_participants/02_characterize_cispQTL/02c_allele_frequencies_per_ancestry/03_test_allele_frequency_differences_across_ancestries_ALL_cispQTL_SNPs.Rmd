@@ -1,0 +1,108 @@
+---
+title: "test_allele_frequency_heterogeneity_ALL_cispQTL_SNPs"
+author: "J Nicholas"
+date: "2024-07-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+The goal of this script is to find variants with significantly different allele frequencies between ancestry groups using the Chi-Squared test from variant allele frequencies. 
+- We define threshold of evidence for significantly different allele frequencies between ancestry groups as Chi-Sq value in 75th percentile among all variants tested 
+
+This code identifies whether the observed distribution of minor allele counts across populations significantly deviates from what is expected under the null hypothesis (ie no significant difference between populations)
+
+```{r}
+af<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_allele_frequency_files/n1889_dec2024/mesa_freeze10_allele_frequencies_allchr_allparticipants.txt')
+
+af_all<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_allele_frequency_files/mesa_freeze10_allele_frequencies_allchr_all_1889.frq')
+  
+snps<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/01_joined_credible_sets/all_probes/mesa_wgsa_variants.tsv')
+
+
+snps<-left_join(snps, af_all, by=c("id"="SNP"))%>%
+  rename("MAF_ALL"="MAF")
+
+snps <- snps %>% mutate_at('id', stringr::str_replace, '_', ':') %>%
+  mutate_at('id', stringr::str_replace, '_', ':') %>%
+  mutate_at('id', stringr::str_replace, '_', ':') 
+  
+snps$id<-gsub('.*^', 'chr', snps$id)
+
+dat<-merge(af, snps, by.x="SNP", by.y="id")
+
+rm(af)
+
+dat<-dat%>%select(SNP, MAF_AFR:NCHROBS_EUR, MAF_ALL)
+
+# Compute observed minor allele counts
+dat$N_AFR <- dat$MAF_AFR * dat$NCHROBS_AFR
+dat$N_AMR <- dat$MAF_AMR * dat$NCHROBS_AMR
+dat$N_EAS <- dat$MAF_EAS * dat$NCHROBS_EAS
+dat$N_EUR <- dat$MAF_EUR * dat$NCHROBS_EUR
+
+# Total minor allele count across all populations
+dat$M_total <- dat$N_AFR + dat$N_AMR + dat$N_EAS + dat$N_EUR
+
+# Total number of observations across all populations
+dat$NCHR_total <- dat$NCHROBS_AFR + dat$NCHROBS_AMR + dat$NCHROBS_EAS + dat$NCHROBS_EUR
+
+# Expected minor allele count for each population under the null hypothesis
+dat$E_AFR <- (dat$M_total / dat$NCHR_total) * dat$NCHROBS_AFR
+dat$E_AMR <- (dat$M_total / dat$NCHR_total) * dat$NCHROBS_AMR
+dat$E_EAS <- (dat$M_total / dat$NCHR_total) * dat$NCHROBS_EAS
+dat$E_EUR <- (dat$M_total / dat$NCHR_total) * dat$NCHROBS_EUR
+
+# Calculate chi-squared statistic
+dat$X2 <- ((dat$N_AFR - dat$E_AFR)^2 / dat$E_AFR) +
+         ((dat$N_AMR - dat$E_AMR)^2 / dat$E_AMR) +
+         ((dat$N_EAS - dat$E_EAS)^2 / dat$E_EAS) +
+         ((dat$N_EUR - dat$E_EUR)^2 / dat$E_EUR)
+
+# Calculate p-value
+dat$p_value <- pchisq(dat$X2, df = 3, lower.tail = FALSE)
+
+hist(dat$p_value)
+range(dat$p_value)
+
+dat%>%filter(SNP=="chr19:43665370:T:C")
+dat%>%filter(p_value<(0.05/20284))
+dat%>%filter(p_value>(0.05/20284))
+
+# Calculate absolute differences in MAF between populations
+dat$Diff_AFR_AMR <- abs(dat$MAF_AFR - dat$MAF_AMR)
+dat$Diff_AFR_EAS <- abs(dat$MAF_AFR - dat$MAF_EAS)
+dat$Diff_AFR_EUR <- abs(dat$MAF_AFR - dat$MAF_EUR)
+dat$Diff_AMR_EAS <- abs(dat$MAF_AMR - dat$MAF_EAS)
+dat$Diff_AMR_EUR <- abs(dat$MAF_AMR - dat$MAF_EUR)
+dat$Diff_EAS_EUR <- abs(dat$MAF_EAS - dat$MAF_EUR)
+
+# Extract MAF columns
+MAF_cols <- grep("^MAF_", names(dat), value = TRUE)
+
+# Calculate standard deviation for each row
+dat[, MAF_std_dev := apply(.SD, 1, sd), .SDcols = MAF_cols]
+
+dat<-dat%>%select(SNP, MAF_ALL, MAF_AFR:MAF_EUR, MAF_std_dev, NCHROBS_AFR:NCHROBS_EUR, X2, p_value)
+
+range(dat$MAF_std_dev)
+range(dat$p_value)
+
+dat%>%arrange(desc(MAF_std_dev))
+
+dat%>%filter(p_value>0.5)
+
+dat%>%filter(p_value<0.05/200000000)
+
+write.table(dat, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/02c_allele_frequency/mesa_soma7k_olink3k_ALL_cis_pqtl_snps_maf_by_ancestry_with_chisq.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

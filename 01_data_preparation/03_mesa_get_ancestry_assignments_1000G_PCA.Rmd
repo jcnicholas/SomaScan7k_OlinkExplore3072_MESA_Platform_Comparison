@@ -1,0 +1,145 @@
+---
+title: "mesa_ancestry_cluster_counts"
+author: "J Nicholas"
+date: "2024-03-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(readxl)
+```
+
+
+```{r}
+# Read in 1000G ancestry cluster PCA results for all MESA participants (from Kent)
+clusters<-read_excel('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/MESA_continental_ancestry.xlsx')
+
+# Read in participant IDs with protein measures on both platforms and available covariates in exam1
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_n1930_03182024.txt')
+
+# Read in Exam 1 covariate files
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+covar<-covar%>%select(sidno, race1c)
+
+clusters<-clusters%>%subset(Source=="MESA")
+
+# Assign to ancestry clusters based on shared ancestry >0.5
+clusters <- clusters %>%
+  mutate(Continent = if_else(
+    European > 0.5, "EUR",
+    if_else(`East Asia` > 0.5, "EAS",
+      if_else(America > 0.5, "AMR",
+        if_else(`South Asia` > 0.5, "SAS",
+          if_else(`Sub-Sahara African` > 0.5, "AFR", "-")
+        )
+      )
+    )
+  ))
+
+clusters_x_our_study<-merge(clusters, participants, by.x="IID", by.y="SAMPLE_ID")
+ 
+clusters_x_our_study<-merge(clusters_x_our_study, covar, by="sidno")
+```
+
+
+```{r}
+write.table(clusters, 
+             file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_ancestry_and_race_all_participants_03182024.txt',
+              row.names = FALSE, 
+              col.names = FALSE, 
+              quote = FALSE, 
+              sep = '\t')
+
+write.table(clusters_x_our_study, 
+             file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_soma7k_olink3k_ancestry_and_race_n_1923_participants_0.5threshold_03182024.txt',
+              row.names = FALSE, 
+              col.names = FALSE, 
+              quote = FALSE, 
+              sep = '\t')
+```
+
+
+```{r}
+# Create lists of participants in each cluster for plink variant frequency generation within ancestry group -- appended 05282024
+clusters$FAM_ID_PLACEHOLDER<-clusters$IID
+
+afr<-subset(clusters, Continent=="AFR")
+eur<-subset(clusters, Continent=="EUR")
+eas<-subset(clusters, Continent=="EAS")
+amr<-subset(clusters, Continent=="AMR")
+
+afr<-afr%>%select(FAM_ID_PLACEHOLDER, IID)
+eur<-eur%>%select(FAM_ID_PLACEHOLDER, IID)
+eas<-eas%>%select(FAM_ID_PLACEHOLDER, IID)
+amr<-amr%>%select(FAM_ID_PLACEHOLDER, IID)
+
+all<-clusters%>%select(FAM_ID_PLACEHOLDER, IID)
+
+
+write.table(afr, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/per_ancestry_cluster_n1923/AFR_439.txt', 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(eur, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/per_ancestry_cluster_n1923/EUR_939.txt', 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(eas, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/per_ancestry_cluster_n1923/EAS_277.txt', 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(amr, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/per_ancestry_cluster_n1923/AMR_231.txt', 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(all, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/per_ancestry_cluster_n1923/all_n1923.txt', 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+
+```{r}
+## MAKE LIST OF PARTICIPANTS WITH PROTEOMICS MEASURES, COVARIATES, WGS, AND ANCESTRY ASSIGNMENTS 
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_ancestry_and_race_all_participants_03182024.txt', header=F)
+ancestry<-ancestry%>%select(V2, V3)
+
+prot_wgs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_and_WGS.txt')
+
+# Get participants with proteomic measures on both platforms, covariates, WGS, AND ancestry clusters 
+prot_wgs_ancestry<-merge(prot_wgs, ancestry, by.x="SAMPLE_ID", by.y="V2") 
+
+length(unique(prot_wgs_ancestry$sidno)) 
+
+# Filter out participants with unknown ancestry cluster
+prot_wgs_ancestry<-prot_wgs_ancestry%>%filter(!V3=="-") 
+
+colnames(prot_wgs_ancestry)[colnames(prot_wgs_ancestry) == 'V3'] <- 'Ancestry'
+
+write.table(prot_wgs_ancestry, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_WGS_assigned_ancestry_n1886_03182024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+ 
+ 

@@ -1,0 +1,39 @@
+---
+title: "correlation_difference_histograms"
+author: "J Nicholas"
+date: "2024-12-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+dat$difference<-dat$correlation_post_adjustment-dat$correlation_pre_adjustment
+
+png("/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/images/plat_discordant_adj_histogram_all_probes.png", 
+    width = 800,  # Increase the width for more space
+    height = 600) # Increase the height for more space
+
+# Adjust plot margins: bottom, left, top, right
+par(mar = c(10, 5, 2, 2))  # Increase the bottom margin significantly
+
+hist(dat$difference, 
+     xlab = "Difference", 
+     main = NULL, 
+     cex.lab = 1.8,  # Increase axis label font size
+     cex.axis = 1.7,  # Increase axis tick font size
+     xlim = c(0, 0.8),  # Set x-axis range
+     breaks = 10,  # Specify the number of bins
+     col = "gray")  # Optional: Set bar color to gray for better visibility
+
+dev.off()
+
+
+```
+

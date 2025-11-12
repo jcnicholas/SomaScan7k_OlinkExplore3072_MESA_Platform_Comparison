@@ -1,0 +1,412 @@
+---
+title: "04_evaluate_PAV_adj_CS_NEW"
+author: "J Nicholas"
+date: "2025-01-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+```
+
+```{r}
+### READ IN PAV ADJUSTED RESULTS
+dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/"
+
+
+olink_sumstats_adj<-read.delim(paste0(dir, '/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.txt'))
+
+olink_cs_adj<-read.delim(paste0(dir, 'olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.p5e-08.significant.cis.PAV.adj.susie.credible.sets.REMOVED.CS.IN.LD.WITH.PRE.ADJ.CS.txt'))
+
+
+soma_sumstats_adj<-read.delim(paste0(dir, '/soma7k/cis_nominal/cis_nominal_txt/mesa.soma7k.allchr.cis.nominal.txt'))
+
+soma_cs_adj<-read.delim(paste0(dir, '/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.p5e-08.significant.cis.PAV.adj.susie.credible.sets.REMOVED.CS.IN.LD.WITH.PRE.ADJ.CS.txt'))
+
+
+### READ IN NON-ADJUSTED RESULTS
+olink_cs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+soma_cs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+all_cs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+disc<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_per_probe_PLATFORM_DISCORDANT_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt')
+
+results<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+prots<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_full_protein_assay_key_mesa_2708assays_2157proteins.txt')
+```
+
+```{r}
+olink_sumstats_adj%>%filter(phenotype_id == "OID30708_APOL1_22_36265284_G_A")%>%
+  arrange(pval_nominal)
+
+olink_sumstats_adj%>%filter(phenotype_id == "OID30708_APOL1_22_36265284_G_A")%>%
+  arrange(pval_nominal)
+
+olink_cs_adj%>%filter(Entrez.Gene.Name=="APOL1")
+```
+22_36269923_C_T why isn't this top signal popping up in my final tables Olink post-adjustment?
+There is a credible set for it... 
+But it decreases in significance slightly post-PAV adjustment
+
+
+
+
+```{r}
+# Filter un-adjusted data down to credible sets for proteins with a platform discordant pQTL 
+all_cs<-all_cs%>%filter(Entrez.Gene.Name %in% disc$Entrez.Gene.Name)
+
+soma_cs<-soma_cs%>%filter(Entrez.Gene.Name %in% disc$Entrez.Gene.Name)
+
+olink_cs<-olink_cs%>%filter(Entrez.Gene.Name %in% disc$Entrez.Gene.Name)
+
+soma_cs_info<-all_cs%>%select(cs_id_soma, 
+                              variant_id,
+                Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+                Soma_CS_contains_Ancestry_Differentiated_Variant,
+                Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene)%>%
+  filter(cs_id_soma %in% soma_cs$cs_id)
+
+olink_cs_info<-all_cs%>%select(cs_id_olink, 
+                               variant_id,
+                Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+                Olink_CS_contains_Ancestry_Differentiated_Variant,
+                Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene)%>%
+  filter(cs_id_olink %in% olink_cs$cs_id)
+
+soma_cs<-left_join(soma_cs, soma_cs_info, by=c("cs_id"="cs_id_soma", "variant_id"))
+olink_cs<-left_join(olink_cs, olink_cs_info, by=c("cs_id"="cs_id_olink", "variant_id"))
+```
+
+
+
+```{r}
+#### ASSESS SOMASCAN ADJ CREDIBLE SET OVERLAP WITH SOMA NON-ADJ CREDIBLE SETS #### 
+
+## 1 - Find variant/UniProt matches that overlap 
+
+# Create an empty indicator column in 'soma'
+soma_cs$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'soma'
+for (i in 1:nrow(soma_cs)) {
+  SeqId_Soma <- soma_cs$SeqId_Soma[i]
+  variant_id <- soma_cs$variant_id[i]
+  
+  # Subset 'soma_cs_adj' based on the current 'SeqId' and 'variant_id'
+  subset_soma_cs_adj <- soma_cs_adj[soma_cs_adj$SeqId == SeqId_Soma & soma_cs_adj$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_soma_cs_adj) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    soma_cs$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    soma_cs$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by SomaScan Credible Set to check whether, for each credible set, any variant overlaps Adjusted credible sets
+soma_cs <- soma_cs %>%
+  group_by(cs_id) %>%
+  mutate(soma_credible_sets_overlap_adj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+# Create an empty indicator column in 'soma'
+soma_cs_adj$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'soma_cs_adj'
+for (i in 1:nrow(soma_cs_adj)) {
+  SeqId <- soma_cs_adj$SeqId_[i]
+  variant_id <- soma_cs_adj$variant_id[i]
+  
+  # Subset 'soma_cs' based on the current 'SeqId' and 'variant_id'
+  subset_soma_cs <- soma_cs[soma_cs$SeqId_Soma == SeqId & soma_cs$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_soma_cs) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    soma_cs_adj$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    soma_cs_adj$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by SomaScan Credible Set to check whether, for each credible set, any variant overlaps olink credible sets
+soma_cs_adj <- soma_cs_adj %>%
+  group_by(cs_id) %>%
+  mutate(soma_adj_credible_sets_overlap_nonadj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+soma_cs<-soma_cs%>%select(cs_id:af, pval_nominal:min_pvalue_in_credible_set, variants_per_credible_set, lead,
+                          soma_credible_sets_overlap_adj, 
+                          Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+                          Soma_CS_contains_Ancestry_Differentiated_Variant, 
+                          Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene)
+
+soma_cs_adj<-soma_cs_adj%>%select(cs_id:af, pval_nominal:min_pvalue_in_credible_set, Adjusted_PAV, variants_per_credible_set, lead, soma_adj_credible_sets_overlap_nonadj)
+
+dat_soma<-full_join(soma_cs, soma_cs_adj, 
+          by=c("Entrez.Gene.Name", "UniProt", "variant_id", "SeqId_Soma"), 
+          suffix=c("", "_adjusted"))
+
+dat_soma <- dat_soma %>%
+  group_by(cs_id) %>%
+  
+  # Fill NA values in cs_id_soma based on non-NA cs_id_olink
+  mutate(cs_id = ifelse(is.na(cs_id) & !is.na(cs_id_adjusted) & any(!is.na(cs_id)),
+                             first(na.omit(cs_id)), cs_id)) %>%
+  
+  
+  # Fill NA values in variants_per_credible_set_soma if both cs_id_olink and cs_id_soma are not NA
+  mutate(variants_per_credible_set = ifelse(is.na(variants_per_credible_set) & !is.na(cs_id_adjusted) & any(!is.na(cs_id)),
+                                                 first(na.omit(variants_per_credible_set)),
+                                                 variants_per_credible_set))%>%
+  
+  ungroup()%>%
+  
+  group_by(cs_id_adjusted) %>%
+  
+  # Fill NA values in cs_id_olink based on non-NA cs_id_soma
+  mutate(cs_id_adjusted = ifelse(is.na(cs_id_adjusted) & !is.na(cs_id) & any(!is.na(cs_id_adjusted)),
+                              first(na.omit(cs_id_adjusted)), cs_id_adjusted)) %>%
+  
+  # Fill NA values in variants_per_credible_set_adj if cs_id_soma is not NA and any cs_id_olink is not NA
+  mutate(variants_per_credible_set_adjusted = ifelse(is.na(variants_per_credible_set_adjusted) & !is.na(cs_id) & any(!is.na(cs_id_adjusted)),
+                                                  first(na.omit(variants_per_credible_set_adjusted)),
+                                                  variants_per_credible_set_adjusted)) %>%
+  
+  ungroup()
+
+
+# Among overlapping credible sets, create indicator to denote the variants that are not in one-platform's credible set but are in the other platform's
+dat_soma<-dat_soma%>%mutate(lead = ifelse((!is.na(cs_id) & is.na(lead)), "NOT_IN_CS", lead))%>%
+  mutate(lead_adjusted = ifelse((!is.na(cs_id_adjusted) & is.na(lead_adjusted)), "NOT_IN_CS", lead_adjusted))
+
+# Fix credible_set_is_significant_soma indicator column so no NA
+dat_soma<-dat_soma%>%
+ mutate(credible_set_is_significant=ifelse(!is.na(cs_id), TRUE, FALSE))%>%
+ mutate(credible_set_is_significant_adjusted=ifelse(!is.na(cs_id_adjusted), TRUE, FALSE))%>%
+ mutate(soma_adj_credible_sets_overlap_nonadj=ifelse(is.na(soma_adj_credible_sets_overlap_nonadj) & is.na(cs_id_adjusted), "NO_SIGNIFICANT_CS_POST_PAV_ADJUSTMENT", soma_adj_credible_sets_overlap_nonadj))%>%
+mutate(soma_credible_sets_overlap_adj=ifelse(is.na(soma_credible_sets_overlap_adj) & is.na(cs_id), "NO_SIGNIFICANT_CS_PRE_PAV_ADJUSTMENT", soma_credible_sets_overlap_adj))%>%
+  mutate(Signal_More_Significant_Post_PAV_Adjustment=ifelse((lead==TRUE & pval_nominal_adjusted<pval_nominal) | 
+                                                             (lead==TRUE & is.na((pval_nominal)) &
+                                                                !is.na(pval_nominal_adjusted)), TRUE, FALSE))%>%
+  distinct(cs_id, cs_id_adjusted, variant_id, .keep_all = T)
+```
+```{r}
+#### ASSESS olinkSCAN ADJ CREDIBLE SET OVERLAP WITH olink NON-ADJ CREDIBLE SETS #### 
+
+## 1 - Find variant/UniProt matches that overlap 
+
+# Create an empty indicator column in 'olink'
+olink_cs$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'olink'
+for (i in 1:nrow(olink_cs)) {
+  OlinkID <- olink_cs$OlinkID[i]
+  variant_id <- olink_cs$variant_id[i]
+  
+  # Subset 'olink_cs_adj' based on the current 'SeqId' and 'variant_id'
+  subset_olink_cs_adj <- olink_cs_adj[olink_cs_adj$OlinkID == OlinkID & olink_cs_adj$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_olink_cs_adj) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    olink_cs$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    olink_cs$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by olinkScan Credible Set to check whether, for each credible set, any variant overlaps Adjusted credible sets
+olink_cs <- olink_cs %>%
+  group_by(cs_id) %>%
+  mutate(olink_credible_sets_overlap_adj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+# Create an empty indicator column in 'olink'
+olink_cs_adj$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'olink_cs_adj'
+for (i in 1:nrow(olink_cs_adj)) {
+  OlinkID <- olink_cs_adj$OlinkID[i]
+  variant_id <- olink_cs_adj$variant_id[i]
+  
+  # Subset 'olink_cs' based on the current 'SeqId' and 'variant_id'
+  subset_olink_cs <- olink_cs[olink_cs$OlinkID == OlinkID & olink_cs$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_olink_cs) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    olink_cs_adj$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    olink_cs_adj$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by olinkScan Credible Set to check whether, for each credible set, any variant overlaps olink credible sets
+olink_cs_adj <- olink_cs_adj %>%
+  group_by(cs_id) %>%
+  mutate(olink_adj_credible_sets_overlap_nonadj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+olink_cs<-olink_cs%>%select(cs_id:af, pval_nominal:min_pvalue_in_credible_set, variants_per_credible_set, lead, olink_credible_sets_overlap_adj, 
+                          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+                          Olink_CS_contains_Ancestry_Differentiated_Variant, 
+                          Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene)
+
+olink_cs_adj<-olink_cs_adj%>%select(cs_id:af, pval_nominal:min_pvalue_in_credible_set, Adjusted_PAV, variants_per_credible_set, lead, olink_adj_credible_sets_overlap_nonadj)
+
+dat_olink<-full_join(olink_cs, olink_cs_adj, 
+          by=c("Entrez.Gene.Name", "UniProt", "variant_id", "OlinkID"), 
+          suffix=c("", "_adjusted"))
+
+dat_olink <- dat_olink %>%
+  group_by(cs_id) %>%
+  
+  # Fill NA values in cs_id_olink based on non-NA cs_id_olink
+  mutate(cs_id = ifelse(is.na(cs_id) & !is.na(cs_id_adjusted) & any(!is.na(cs_id)),
+                             first(na.omit(cs_id)), cs_id)) %>%
+  
+  
+  # Fill NA values in variants_per_credible_set_olink if both cs_id_olink and cs_id_olink are not NA
+  mutate(variants_per_credible_set = ifelse(is.na(variants_per_credible_set) & !is.na(cs_id_adjusted) & any(!is.na(cs_id)),
+                                                 first(na.omit(variants_per_credible_set)),
+                                                 variants_per_credible_set))%>%
+  
+  ungroup()%>%
+  
+  group_by(cs_id_adjusted) %>%
+  
+  # Fill NA values in cs_id_olink based on non-NA cs_id_olink
+  mutate(cs_id_adjusted = ifelse(is.na(cs_id_adjusted) & !is.na(cs_id) & any(!is.na(cs_id_adjusted)),
+                              first(na.omit(cs_id_adjusted)), cs_id_adjusted)) %>%
+  
+  # Fill NA values in variants_per_credible_set_adj if cs_id_olink is not NA and any cs_id_olink is not NA
+  mutate(variants_per_credible_set_adjusted = ifelse(is.na(variants_per_credible_set_adjusted) & !is.na(cs_id) & any(!is.na(cs_id_adjusted)),
+                                                  first(na.omit(variants_per_credible_set_adjusted)),
+                                                  variants_per_credible_set_adjusted)) %>%
+  
+  ungroup()
+
+
+# Among overlapping credible sets, create indicator to denote the variants that are not in one-platform's credible set but are in the other platform's
+dat_olink<-dat_olink%>%mutate(lead = ifelse((!is.na(cs_id) & is.na(lead)), "NOT_IN_CS", lead))%>%
+  mutate(lead_adjusted = ifelse((!is.na(cs_id_adjusted) & is.na(lead_adjusted)), "NOT_IN_CS", lead_adjusted))
+
+# Fix credible_set_is_significant_olink indicator column so no NA
+dat_olink<-dat_olink%>%
+ mutate(credible_set_is_significant=ifelse(!is.na(cs_id), TRUE, FALSE))%>%
+ mutate(credible_set_is_significant_adjusted=ifelse(!is.na(cs_id_adjusted), TRUE, FALSE))%>%
+ mutate(olink_adj_credible_sets_overlap_nonadj=ifelse(is.na(olink_adj_credible_sets_overlap_nonadj) & is.na(cs_id_adjusted), "NO_SIGNIFICANT_CS_POST_PAV_ADJUSTMENT", olink_adj_credible_sets_overlap_nonadj))%>%
+mutate(olink_credible_sets_overlap_adj=ifelse(is.na(olink_credible_sets_overlap_adj) & is.na(cs_id), "NO_SIGNIFICANT_CS_PRE_PAV_ADJUSTMENT", olink_credible_sets_overlap_adj))%>%
+  mutate(Signal_More_Significant_Post_PAV_Adjustment=ifelse((lead==TRUE & pval_nominal_adjusted<pval_nominal) | 
+                                                             (lead==TRUE & is.na((pval_nominal)) &
+                                                                !is.na(pval_nominal_adjusted)), TRUE, FALSE))%>%
+  distinct(cs_id, cs_id_adjusted, variant_id, .keep_all = T)
+```
+
+
+
+```{r}
+soma_for_lz<-dat_soma%>%filter(Signal_More_Significant_Post_PAV_Adjustment==TRUE)%>%
+  filter(lead_adjusted==TRUE)%>%
+  select(Adjusted_PAV, variant_id, SeqId_Soma, Entrez.Gene.Name)
+
+olink_for_lz<-dat_olink%>%filter(Signal_More_Significant_Post_PAV_Adjustment==TRUE)%>%
+  filter(lead_adjusted==TRUE)%>%
+  select(Adjusted_PAV, variant_id, OlinkID, Entrez.Gene.Name)
+
+for_lz<-full_join(soma_for_lz, olink_for_lz)%>%
+  left_join(prots, by = c("Entrez.Gene.Name"))%>% # Match gene with Target.Name
+select(Adjusted_PAV, variant_id, SeqId_Soma.y, OlinkID.y, Entrez.Gene.Name)
+
+soma_for_lz<-for_lz%>%select(Adjusted_PAV, variant_id, SeqId_Soma.y, Entrez.Gene.Name)%>%
+  rename(lead_snp=Adjusted_PAV,
+         snp2=variant_id, 
+         phenotype=SeqId_Soma.y, 
+         gene=Entrez.Gene.Name)
+  
+olink_for_lz<-for_lz%>%select(Adjusted_PAV, variant_id, OlinkID.y, Entrez.Gene.Name)%>%
+  rename(lead_snp=Adjusted_PAV, 
+         snp2=variant_id, 
+         phenotype=OlinkID.y, 
+         gene=Entrez.Gene.Name)
+
+soma_for_lz<-soma_for_lz%>%
+  mutate(
+    lead_snp = gsub("chr", "", lead_snp) %>% gsub(":", "_", .),
+    snp2 = gsub("chr", "", snp2) %>% gsub(":", "_", .)
+  )
+
+olink_for_lz<-olink_for_lz%>%
+  mutate(
+    lead_snp = gsub("chr", "", lead_snp) %>% gsub(":", "_", .),
+    snp2 = gsub("chr", "", snp2) %>% gsub(":", "_", .)
+  )
+
+soma_for_lz<-soma_for_lz%>%distinct(lead_snp, snp2, phenotype, gene)
+
+olink_for_lz<-olink_for_lz%>%distinct(lead_snp, snp2, phenotype, gene)
+```
+
+
+```{r}
+output_dir<-'/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/summary_tables'
+
+write.table(dat_soma, 
+              file = paste0(output_dir,'/mesa_soma7k_cispqtl_ALL_PROBES_significant_credible_sets_pre_vs_post_PAV_adjustment_CS_IN_LD_REMOVED.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(dat_olink, 
+              file = paste0(output_dir,'/mesa_olink3k_cispqtl_ALL_PROBES_significant_credible_sets_pre_vs_post_PAV_adjustment_CS_IN_LD_REMOVED.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+dat_soma%>%filter(variant_id=="chr19:15470359:C:T")
+```
+
+
+
+
+
+```{r}
+ld_data<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/ld_info/matrices/mesa_cispqtl_ld_results_n1889.ld.gz')
+ld_data
+
+ld_data%>%filter(SNP_A=="19_15469847_G_A" & SNP_B=="19_15472052_C_T")
+
+ld_data%>%filter(SNP_A=="19_15475134_G_A" & SNP_B=="19_15472052_C_T")
+
+ld_data%>%filter(SNP_A=="19_15472052_C_T" & SNP_B=="19_15470359_C_T") # why no LD data?? but locus zoom plot shows these variants in LD?? 
+
+ld_data%>%filter(CHR_A=="19", BP_A=="15470359", CHR_B=="19", BP_B=="15472052")
+```
+
+
+```{r}
+dat_soma%>%
+  filter(Entrez.Gene.Name=="PGLYRP2")
+```
+
+
+
+
+

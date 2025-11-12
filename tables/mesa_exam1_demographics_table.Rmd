@@ -1,0 +1,252 @@
+---
+title: "mesa_exam1_demographics_03222024"
+author: "J Nicholas"
+date: "2024-03-22"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+### ALL participants included in correlation analysis
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates.txt')
+
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_soma7k_olink3k_ancestry_and_race_participants.txt', header=F)
+colnames(ancestry)[colnames(ancestry) == 'V4'] <- 'Ancestry'
+colnames(ancestry)[colnames(ancestry) == 'V2'] <- 'NWDID'
+
+covar<-covar%>%filter(sidno %in% participants$sidno)
+length(unique(covar$sidno)) #n=1930
+
+covar<-left_join(covar, ancestry, by=c("sidno"="V1"))
+
+# Replace NA values in the Ancestry column with "-"
+covar <- covar %>%
+  mutate(Ancestry = ifelse(is.na(Ancestry), "-", Ancestry))
+
+table(covar$Ancestry)
+```
+
+
+```{r}
+age<-covar%>%
+  summarise(
+    metric = c("mean_age", "median_age", "sd_age"),
+    result = c(mean(age1c), median(age1c), sd(age1c))
+  )
+
+age
+range(covar$age1c)
+```
+
+
+```{r}
+age_by_ancestry<-covar%>%
+  group_by(Ancestry)%>%
+  summarise(
+    metric = c("mean_age", "median_age", "sd_age"),
+    result = c(mean(age1c), median(age1c), sd(age1c))
+  )
+age_by_ancestry
+```
+
+
+```{r}
+age_by_race<-covar%>%
+  group_by(race1c)%>%
+  summarise(
+    metric = c("mean_age", "median_age", "sd_age"),
+    result = c(mean(age1c), median(age1c), sd(age1c))
+  )
+```
+
+
+```{r}
+gender<-covar%>%
+  summarise(
+    metric = c("n_female"),
+    result = c(sum((gender1==0))
+  ))
+gender
+```
+
+```{r}
+gender_by_ancestry<-covar%>%
+  group_by(Ancestry)%>%
+  summarise(
+    metric = c("n_female"),
+    result = c(sum((gender1==0))
+  ))
+gender_by_ancestry
+```
+
+```{r}
+bmi<-covar%>%
+  summarise(
+    metric = c("mean_bmi", "median_bmi", "sd_bmi"),
+    result = c(mean(bmi1c), median(bmi1c), sd(bmi1c))
+  )
+bmi
+```
+
+
+```{r}
+bmi_by_ancestry<-covar%>%
+  group_by(Ancestry)%>%
+  summarise(
+    metric = c("mean_bmi", "median_bmi", "sd_bmi"),
+    result = c(mean(bmi1c), median(bmi1c), sd(bmi1c))
+  )
+bmi_by_ancestry
+```
+
+
+```{r}
+race<-covar%>%
+  summarise(
+    race = c("EA", "AA", "CA", "HA"),
+    result = c(sum(race1c==1), sum(race1c==3), sum(race1c==2), sum(race1c==4))
+  )
+race
+```
+
+
+```{r}
+covar<-covar%>%filter(!is.na(egfr1c))
+  
+egfr <- covar %>%
+  summarise(
+    metric = c("mean_egfr", "median_egfr", "sd_egfr"),
+    result = c(
+      mean(as.numeric(egfr1c), na.rm = TRUE), 
+      median(as.numeric(egfr1c), na.rm = TRUE), 
+      sd(as.numeric(egfr1c), na.rm = TRUE)
+    )
+  )
+egfr
+```
+```{r}
+egfr_by_ancestry <- covar %>%
+  group_by(Ancestry) %>%
+  summarise(
+    mean_egfr = mean(as.numeric(egfr1c), na.rm = TRUE),
+    median_egfr = median(as.numeric(egfr1c), na.rm = TRUE),
+    sd_egfr = sd(as.numeric(egfr1c), na.rm = TRUE)
+  )
+
+egfr_by_ancestry
+```
+
+```{r}
+smoking<-covar%>%filter(cursmk1==1)%>%
+  summarise(n())
+smoking
+```
+
+```{r}
+smoking_by_ancestry<-covar%>%filter(cursmk1==1)%>%
+  group_by(Ancestry)%>%
+  summarise(n())
+smoking_by_ancestry
+```
+
+
+```{r}
+t2d<-covar%>%filter(diabet1==1)%>%
+  summarise(n())
+
+t2d
+```
+
+```{r}
+t2d_by_ancestry<-covar%>%filter(diabet1==1)%>%
+  group_by(Ancestry)%>%
+  summarise(n())
+
+t2d_by_ancestry
+```
+
+```{r}
+### WGS participants included in correlation analysis
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT1889.txt')
+
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_soma7k_olink3k_ancestry_and_race_participants.txt', header=F)
+colnames(ancestry)[colnames(ancestry) == 'V4'] <- 'Ancestry'
+colnames(ancestry)[colnames(ancestry) == 'V2'] <- 'NWDID'
+
+covar<-covar%>%filter(sidno %in% participants$sidno)
+length(unique(covar$sidno)) 
+
+covar<-inner_join(covar, ancestry, by=c("sidno"="V1"))
+
+# Replace NA values in the Ancestry column with "-"
+covar <- covar %>%
+  mutate(Ancestry = ifelse(is.na(Ancestry), "-", Ancestry))
+
+table(covar$Ancestry)
+```
+
+
+```{r}
+age<-covar%>%
+  summarise(
+    metric = c("mean_age", "median_age", "sd_age"),
+    result = c(mean(age1c), median(age1c), sd(age1c))
+  )
+
+range(covar$age1c)
+age
+
+age_by_ancestry<-covar%>%
+  group_by(Ancestry)%>%
+  summarise(
+    metric = c("mean_age", "median_age", "sd_age"),
+    result = c(mean(age1c), median(age1c), sd(age1c))
+  )
+age_by_ancestry
+
+
+age_by_race<-covar%>%
+  group_by(race1c)%>%
+  summarise(
+    metric = c("mean_age", "median_age", "sd_age"),
+    result = c(mean(age1c), median(age1c), sd(age1c))
+  )
+
+gender<-covar%>%
+  summarise(
+    metric = c("n_female"),
+    result = c(sum((gender1==0))
+  ))
+gender
+
+bmi<-covar%>%
+  summarise(
+    metric = c("mean_bmi", "median_bmi", "sd_bmi"),
+    result = c(mean(bmi1c), median(bmi1c), sd(bmi1c))
+  )
+bmi
+
+bmi_by_race<-covar%>%
+  group_by(race1c)%>%
+  summarise(
+    metric = c("mean_bmi", "median_bmi", "sd_bmi"),
+    result = c(mean(bmi1c), median(bmi1c), sd(bmi1c))
+  )
+
+race<-covar%>%
+  summarise(
+    race = c("EA", "AA", "CA", "HA"),
+    result = c(sum(race1c==1), sum(race1c==3), sum(race1c==2), sum(race1c==4))
+  )
+race
+```
+

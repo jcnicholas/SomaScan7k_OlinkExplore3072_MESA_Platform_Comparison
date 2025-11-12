@@ -1,0 +1,70 @@
+---
+title: "make_input_snp_and_participant_files_plink"
+author: "J Nicholas"
+date: "2024-10-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+# Define output directory
+output_dir ="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/ld_info"
+
+# Participants list
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt')
+
+# cis-pQTL snp list
+cis_snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/01_joined_credible_sets/all_probes/mesa_wgsa_variants.tsv')
+
+# trans-pQTL snp list
+soma_snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.unfiltered.output.cis.susie.credible.sets.txt')
+
+olink_snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.unfiltered.output.cis.susie.credible.sets.txt')
+
+soma_snps <- soma_snps %>%
+  mutate(variant_id = stringr::str_replace(variant_id, "^chr(\\w+):(\\d+):([A-Z]):([A-Z])$", "\\1_\\2_\\3_\\4"))%>%
+  rename("id"="variant_id")
+
+olink_snps <- olink_snps %>%
+  mutate(variant_id = stringr::str_replace(variant_id, "^chr(\\w+):(\\d+):([A-Z]):([A-Z])$", "\\1_\\2_\\3_\\4"))%>%
+  rename("id"="variant_id")
+
+soma_snps<-soma_snps%>%distinct(id)
+olink_snps<-olink_snps%>%distinct(id)
+cis_snps<-cis_snps%>%distinct(id)
+```
+
+
+```{r}
+participants<-participants%>%mutate(FID=SAMPLE_ID)%>%
+  select(SAMPLE_ID, FID)
+
+cis_snps<-rbind(cis_snps, soma_snps)
+cis_snps<-rbind(cis_snps, olink_snps)
+
+cis_snps<-cis_snps%>%distinct(id)
+```
+
+
+```{r}
+write.table(participants, 
+             paste0(output_dir, '/mesa_participants_1889.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(cis_snps, 
+             paste0(output_dir,'/mesa_cispQTL_snps_allprobes.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+```
+

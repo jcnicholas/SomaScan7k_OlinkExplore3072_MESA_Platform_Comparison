@@ -1,0 +1,261 @@
+---
+title: "mesa_soma7k_olink3k_effect_size_comparison_plot"
+author: "J Nicholas"
+date: "2024-11-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt')
+
+dat<-dat%>%filter(credible_sets_overlap==TRUE)
+
+dat<-dat%>%mutate(PAV=ifelse(Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE &
+                               Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE, "both", NA))%>%
+  mutate(PAV=ifelse(Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE &
+                      Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==FALSE, "Soma", PAV))%>%
+  mutate(PAV=ifelse(Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==FALSE &
+                      Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE, "Olink", PAV))
+```
+
+```{r}
+library(ggplot2)
+library(ggrepel)
+library(dplyr)
+
+# Keep only discordant red points and pick ONE point per gene (furthest from origin)
+dat_label <- dat %>%
+  dplyr::filter(PAV == "both",
+                slope_soma * slope_olink < 0,
+                !is.na(Entrez.Gene.Name)) %>%
+  dplyr::mutate(dist2 = slope_soma^2 + slope_olink^2) %>%
+  dplyr::group_by(Entrez.Gene.Name) %>%
+  dplyr::slice_max(dist2, n = 1, with_ties = FALSE) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(-dist2)%>%
+  mutate(PAV=ifelse(is.na(PAV), "NA", PAV))
+
+# --- First plot (with legend) ---
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_pQTL_effect_size_comparison_CLASSIFIED_AS_CONCORDANT_OR_DISCORDANT.pdf", width = 5, height = 5)
+
+ggplot(dat, aes(x = slope_soma, y = slope_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(
+  values = c("both" = "red",  "NA" = "gray", "Olink" = "lightblue", "Soma" = "salmon"),
+  breaks = c("both", "NA", "Olink", "Soma"),
+  labels = c(
+    "PAV Both Platforms",
+    "No PAV in Either Platform's Credible Set",
+    "PAV Olink Only",
+    "PAV SomaScan Only"
+  ),
+  drop = FALSE
+) +
+  labs(x = "Beta SomaScan", y = "Beta Olink") +
+  theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.border = element_rect(color = "black", fill = NA),
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),
+    axis.text  = element_text(size = 20),
+    legend.text  = element_text(size = 20),
+    legend.title = element_text(size = 20)
+  ) +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +
+  xlim(c(-2.5, 2.5)) + ylim(c(-2.5, 2.5)) +
+  geom_text_repel(
+    data = dat_label,
+    aes(label = Entrez.Gene.Name),
+    size = 4,
+    max.overlaps = 200,
+    box.padding = 0.5,
+    point.padding = 0.3,
+    segment.size = 0.3,       # draws the leader line
+    segment.alpha = 0.8,
+    min.segment.length = 0
+  )
+
+dev.off()
+
+# --- Second plot (no legend) ---
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_pQTL_effect_size_comparison_NO_LEGEND_CLASSIFIED_AS_CONCORDANT_OR_DISCORDANT.pdf", width = 5, height = 5)
+
+ggplot(dat, aes(x = slope_soma, y = slope_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(
+  values = c("both" = "red", "Olink" = "lightblue", "Soma" = "salmon", "Neither" = "gray"),
+  breaks = c("both", "Olink", "Soma", "Neither"),
+  labels = c(
+    "PAV Both Platforms",
+    "PAV Olink Only",
+    "PAV SomaScan Only",
+    "No PAV in Either Platform's Credible Set"
+  ),
+  drop = FALSE
+) +
+  labs(x = "Beta SomaScan", y = "Beta Olink") +
+  theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.border = element_rect(color = "black", fill = NA),
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),
+    axis.text  = element_text(size = 20),
+    legend.position = "none"
+  ) +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +
+  xlim(c(-2.5, 2.5)) + ylim(c(-2.5, 2.5)) +
+  geom_text_repel(
+    data = dat_label,
+    aes(label = Entrez.Gene.Name),
+    size = 4,
+    max.overlaps = 200,
+    box.padding = 0.5,
+    point.padding = 0.3,
+    segment.size = 0.3,
+    segment.alpha = 0.8,
+    min.segment.length = 0
+  )
+
+dev.off()
+
+```
+
+#```{r}
+library(ggplot2)
+
+# Sample data: Replace `dat` with your actual data
+# Assuming dat has columns slope_soma, slope_olink, and PAV
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_pQTL_effect_size_comparison_of_lead_variants.pdf", width = 5, height = 5)
+
+# Create the scatterplot
+ggplot(dat, aes(x = slope_soma, y = slope_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(values = c("both" = "red", "Olink" = "lightblue", "Soma" = "salmon"), 
+                     labels = c("PAV Both Platforms (184)", "PAV Olink Only (2)", "PAV SomaScan Only")) +
+  labs(x = "Beta SomaScan", y = "Beta Olink") +
+  theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(),  # Remove major grid lines
+    panel.grid.minor = element_blank(),  # Remove minor grid lines
+    panel.border = element_rect(color = "black", fill = NA),  # Add black border
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),      # Increase axis title font size
+    axis.text = element_text(size = 20),       # Increase axis text font size
+    legend.text = element_text(size = 20),     # Increase legend text font size
+    legend.title = element_text(size = 20)     # Increase legend title font size
+  ) +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +  # 1:1 line
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +  # Horizontal line at y = 0
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +   # Vertical line at x = 0
+xlim(c(-2.5, 2.5)) +   
+  ylim(c(-2.5, 2.5))    
+
+dev.off()
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_pQTL_effect_size_comparison_of_lead_variants_NO_LEGEND.pdf", width = 5, height = 5)
+
+# Create the scatterplot
+ggplot(dat, aes(x = slope_soma, y = slope_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(values = c("both" = "red", "Olink" = "lightblue", "Soma" = "salmon")) +
+  labs(x = "Beta SomaScan", y = "Beta Olink") +
+  theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(),  # Remove major grid lines
+    panel.grid.minor = element_blank(),  # Remove minor grid lines
+    panel.border = element_rect(color = "black", fill = NA),  # Add black border
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),      # Increase axis title font size
+    axis.text = element_text(size = 20),       # Increase axis text font size
+    legend.text = element_text(size = 20),     # Increase legend text font size
+    legend.title = element_text(size = 20),     # Increase legend title font size
+    legend.position = "none"             # Remove legend
+  ) +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +  # 1:1 line
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +  # Horizontal line at y = 0
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +    # Vertical line at x = 0
+  xlim(c(-2.5, 2.5)) +   
+  ylim(c(-2.5, 2.5))    
+
+dev.off()
+
+```
+
+#```{r}
+dat<-dat%>%filter(!is.na(concordant))
+table(dat$PAV)
+library(ggplot2)
+
+# Sample data: Replace `dat` with your actual data
+# Assuming dat has columns slope_soma, slope_olink, and PAV
+
+# First plot with legend
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_pQTL_effect_size_comparison_of_lead_variants_CLASSIFIED_AS_CONCORDANT_OR_DISCORDANT.pdf", width = 5, height = 5)
+
+ggplot(dat, aes(x = slope_soma, y = slope_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(values = c("both" = "red", "Olink" = "lightblue", "Soma" = "salmon"), 
+                     labels = c("PAV Both Platforms (180)", "PAV Olink Only (2)", "PAV SomaScan Only")) +
+  labs(x = "Beta SomaScan", y = "Beta Olink") +
+  theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(), 
+    panel.grid.minor = element_blank(),
+    panel.border = element_rect(color = "black", fill = NA),  
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),      # Increase axis title font size
+    axis.text = element_text(size = 20),       # Increase axis text font size
+    legend.text = element_text(size = 20),     # Increase legend text font size
+    legend.title = element_text(size = 20)     # Increase legend title font size
+  ) +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +  
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +  
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +  
+  xlim(c(-2.5, 2.5)) +   
+  ylim(c(-2.5, 2.5))     
+
+dev.off()
+
+# Second plot without legend
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_pQTL_effect_size_comparison_of_lead_variants_NO_LEGEND.pdf_CLASSIFIED_AS_CONCORDANT_OR_DISCORDANT.pdf", width = 5, height = 5)
+
+ggplot(dat, aes(x = slope_soma, y = slope_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(values = c("both" = "red", "Olink" = "lightblue", "Soma" = "salmon")) +
+  labs(x = "Beta SomaScan", y = "Beta Olink") +
+  theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(), 
+    panel.grid.minor = element_blank(),  
+    panel.border = element_rect(color = "black", fill = NA),  
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),      # Increase axis title font size
+    axis.text = element_text(size = 20),       # Increase axis text font size
+    legend.position = "none"                   # Remove legend
+  ) +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +  
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +  
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +   
+  xlim(c(-2.5, 2.5)) +   
+  ylim(c(-2.5, 2.5))     
+
+dev.off()
+
+
+```
+

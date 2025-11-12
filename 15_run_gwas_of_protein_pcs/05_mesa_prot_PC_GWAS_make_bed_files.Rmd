@@ -1,0 +1,73 @@
+---
+title: "make_phenotype_files"
+author: "J Nicholas"
+date: "2024-04-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library("readxl")
+library(stringr)
+```
+
+
+This script: 
+- Selects for overlapping protein targets (specified in key generated in script 00b)
+- Creates bed file that can be used for both cis and trans, and trans_susie tensorQTL input.
+
+
+Based off of this earlier iteration of script: 
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/traits_and_covariates/scripts/mesa_olink3k_make_tensorQTL_phenotype_files_01032024.Rmd
+
+```{r}
+out_dir<-"/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# Read in inverse normalized protein residuals -- generated in script 04
+dat<-read.delim(paste0(out_dir, '/MESA_olink3k_exam1_protein_PCs_INVN.txt'))
+
+covar<-read.delim(paste0(out_dir, '/mesa_soma7k_exam1_covariates_for_GWAS_of_prot_PCs_trans_format.txt'))
+```
+
+
+
+```{r}
+# Arrange dataframe by IDs 
+dat<-dat%>%arrange(NWDID)
+covar<-covar%>%arrange(NWDID)
+```
+
+```{r}
+phenotypes <- data.frame(Column_Names = names(dat))
+phenotypes <- phenotypes%>%filter(!Column_Names=="NWDID")
+```
+
+
+
+```{r}
+write.table(dat, 
+              file = paste0(out_dir, '/mesa_olink3k_prot_PC_GWAS_phenotype_file.bed'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+#write.table(covar, 
+ #             file = paste0(out_dir, '/mesa_soma7k_exam1_covariates_for_GWAS_of_prot_PCs_trans_format.txt'), 
+  #            row.names = F, 
+   #           col.names = T, 
+    #          quote = F, 
+     #         sep = '\t')
+
+write.table(phenotypes, 
+              file = paste0(out_dir, '/mesa_olink3k_prot_PC_GWAS_phenotypes.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

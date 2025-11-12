@@ -1,0 +1,381 @@
+---
+title: "02_run_epi_regressions_olink"
+author: "J Nicholas"
+date: "2024-06-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(tidyr)
+library(broom)
+```
+
+```{r}
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/formatted_input_data/mesa_olink3k_invn_with_covar.txt')
+
+# Read in key that I will use to merge protein information into results
+key<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+
+# select relevant key columns 
+key<-key %>%dplyr::select('UniProt','OlinkID','Assay_Olink', 'Panel_Olink', 'Target_Full_Name_Soma')
+
+key<-key%>%distinct(OlinkID, .keep_all = T)
+
+probes_to_keep<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/traits_and_covariates/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt')
+
+dat$Plate_Number <- sub("^Plate_", "", dat$PlateID)
+
+dat$Plate_Number<-as.numeric(dat$Plate_Number)
+table(dat$Plate_Number)
+dat
+```
+
+```{r}
+#write a function to perform logistic regression with varying input trait and covariates
+perform_logistic_regression <- function(trait, covariates) {
+  
+  #create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("diabet1 ~", paste(c(trait, covariates), collapse = "+")))
+  
+  #perform logistic regression
+  model <- glm(formula, data = dat, family = binomial)
+  
+  #extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  #return the dataframe of coefficients
+  return(coef_df)
+}
+
+#covariates to include in the model
+covariates <- c("Plate_Number", "age1c", "SEX", "site1c")
+
+#initialize an empty list to store the coefficient dataframes
+coef_list <- list()
+
+# Get all column names that start with "seq"
+seq_columns <- colnames(dat)[grepl("^OID", colnames(dat))]
+
+#iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+for (trait in seq_columns) {
+  coef_df <- perform_logistic_regression(trait, covariates)
+  
+  # Store the coefficient dataframe in the list
+  coef_list[[trait]] <- coef_df
+}
+
+# Combine the coefficient dataframes into a single dataframe
+coef_df <- bind_rows(coef_list, .id = "trait")
+
+coef_df$term<-ifelse(coef_df$term==coef_df$trait,"trait",coef_df$term)
+
+#subset measures corresponding to protein measure only
+coef_df<-subset(coef_df,term=="trait") 
+
+t2d_results<-coef_df
+
+add_suffix <- function(df, columns, suffix) {
+  df %>%
+    rename_with(~ paste0(., suffix), all_of(columns))
+}
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_suffix" to the selected columns
+t2d_results <- add_suffix(t2d_results, selected_columns, "_T2D")
+
+t2d_results
+```
+```{r}
+#### RUN BMI REGRESSION #### 
+#write a function to perform linear regression with varying input trait and covariates
+perform_linear_regression <- function(trait, covariates) {
+  
+  #create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("bmi1c ~", paste(c(trait, covariates), collapse = "+")))
+  
+  #perform linear regression
+  model <- lm(formula, data = dat)
+  
+  #extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  #return the dataframe of coefficients
+  return(coef_df)
+}
+
+#covariates to include in the model
+covariates <- c("age1c", "SEX", "Plate_Number", "site1c")
+
+#initialize an empty list to store the coefficient dataframes
+coef_list <- list()
+
+
+#iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+for (trait in seq_columns) {
+  coef_df <- perform_linear_regression(trait, covariates)
+  
+  # Store the coefficient dataframe in the list
+  coef_list[[trait]] <- coef_df
+}
+
+# Combine the coefficient dataframes into a single dataframe
+coef_df <- bind_rows(coef_list, .id = "trait")
+
+coef_df$term<-ifelse(coef_df$term==coef_df$trait,"trait",coef_df$term)
+
+#subset measures corresponding to protein measure only
+coef_df<-subset(coef_df,term=="trait") 
+
+bmi_results<-coef_df
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_suffix" to the selected columns
+bmi_results <- add_suffix(bmi_results, selected_columns, "_BMI")
+```
+```{r}
+#### RUN AGE REGRESSION #### 
+#write a function to perform linear regression with varying input trait and covariates
+perform_linear_regression <- function(trait, covariates) {
+  
+  #create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("age1c ~", paste(c(trait, covariates), collapse = "+")))
+  
+  #perform linear regression
+  model <- lm(formula, data = dat)
+  
+  #extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  #return the dataframe of coefficients
+  return(coef_df)
+}
+
+#covariates to include in the model
+covariates <- c("Plate_Number", "site1c")
+
+#initialize an empty list to store the coefficient dataframes
+coef_list <- list()
+
+
+#iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+for (trait in seq_columns) {
+  coef_df <- perform_linear_regression(trait, covariates)
+  
+  # Store the coefficient dataframe in the list
+  coef_list[[trait]] <- coef_df
+}
+
+# Combine the coefficient dataframes into a single dataframe
+coef_df <- bind_rows(coef_list, .id = "trait")
+
+coef_df$term<-ifelse(coef_df$term==coef_df$trait,"trait",coef_df$term)
+
+#subset measures corresponding to protein measure only
+coef_df<-subset(coef_df,term=="trait") 
+
+age_results<-coef_df
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_suffix" to the selected columns
+age_results <- add_suffix(age_results, selected_columns, "_Age")
+```
+
+```{r}
+#### RUN SEX REGRESSION #### 
+#write a function to perform linear regression with varying input trait and covariates
+perform_linear_regression <- function(trait, covariates) {
+  
+  #create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("SEX ~", paste(c(trait, covariates), collapse = "+")))
+  
+  #perform linear regression
+  model <- lm(formula, data = dat)
+  
+  #extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  #return the dataframe of coefficients
+  return(coef_df)
+}
+
+#covariates to include in the model
+covariates <- c("Plate_Number", "site1c")
+
+#initialize an empty list to store the coefficient dataframes
+coef_list <- list()
+
+
+#iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+for (trait in seq_columns) {
+  coef_df <- perform_linear_regression(trait, covariates)
+  
+  # Store the coefficient dataframe in the list
+  coef_list[[trait]] <- coef_df
+}
+
+# Combine the coefficient dataframes into a single dataframe
+coef_df <- bind_rows(coef_list, .id = "trait")
+
+coef_df$term<-ifelse(coef_df$term==coef_df$trait,"trait",coef_df$term)
+
+#subset measures corresponding to protein measure only
+coef_df<-subset(coef_df,term=="trait") 
+
+sex_results<-coef_df
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_suffix" to the selected columns
+sex_results <- add_suffix(sex_results, selected_columns, "_Sex")
+```
+```{r}
+# Join all results together
+results<-full_join(age_results, sex_results)
+results<-full_join(results, bmi_results)
+results<-full_join(results, t2d_results)
+
+results$term<-NULL
+
+results<-inner_join(key, results, by=c("OlinkID"="trait"))
+```
+```{r}
+#### GENERATE COUNTS OF SIGNIFICANT PROBES #### 
+# Define the significance thresholds
+alpha <- 0.05
+Bonferroni <- 0.05 / nrow(results)  # Adjust Bonferroni correction based on the number of tests
+
+# Function to calculate FDR-adjusted p-values and summarize statistics for a given trait
+summarize_trait <- function(trait) {
+  p_value_col <- paste0("p.value_", trait)
+  estimate_col <- paste0("estimate_", trait)
+  
+  # Check if columns exist in the dataframe
+  if (!(p_value_col %in% colnames(results)) || !(estimate_col %in% colnames(results))) {
+    stop(paste("Columns for trait", trait, "not found in the dataframe"))
+  }
+  
+  # Calculate FDR-adjusted p-values
+  adjusted_pvalues <- p.adjust(results[[p_value_col]], method = "BH")
+  
+  # Create a copy of results dataframe and add adjusted p-values
+  results_copy <- results
+  results_copy[[paste0("p.adjusted_", trait)]] <- adjusted_pvalues
+  
+  # Calculate counts for p-value < alpha
+  total_pval_alpha <- sum(results_copy[[p_value_col]] < alpha, na.rm = TRUE)
+  pos_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-adjusted < alpha (FDR)
+  total_pval_FDR <- sum(results_copy[[paste0("p.adjusted_", trait)]] < alpha, na.rm = TRUE)
+  pos_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait)]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait)]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-value < Bonferroni
+  total_pval_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni, na.rm = TRUE)
+  pos_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Create a summary dataframe
+  summary_df <- data.frame(
+    Trait = trait,
+    Threshold = c("p < 0.05", "p < FDR", "p < Bonferroni"),
+    Total = c(total_pval_alpha, total_pval_FDR, total_pval_Bonf),
+    Positive_Estimates = c(pos_est_alpha, pos_est_FDR, pos_est_Bonf),
+    Negative_Estimates = c(neg_est_alpha, neg_est_FDR, neg_est_Bonf)
+  )
+  
+  return(summary_df)
+}
+
+# List of traits
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+# Generate summary tables for each trait and combine them
+summary_table <- do.call(rbind, lapply(traits, summarize_trait))
+
+# Print the summary table
+print(summary_table)
+```
+```{r}
+#### GENERATE COUNTS OF SIGNIFICANT PROTEINS #### 
+results_filtered <- results %>% filter(OlinkID %in% probes_to_keep$OlinkID)
+
+# Define the significance thresholds
+alpha <- 0.05
+Bonferroni <- 0.05 / nrow(results_filtered)  # Adjust Bonferroni correction based on the number of tests
+
+# Function to calculate FDR-adjusted p-values and summarize statistics for a given trait
+summarize_trait <- function(trait) {
+  p_value_col <- paste0("p.value_", trait)
+  estimate_col <- paste0("estimate_", trait)
+  
+  # Check if columns exist in the dataframe
+  if (!(p_value_col %in% colnames(results_filtered)) || !(estimate_col %in% colnames(results_filtered))) {
+    stop(paste("Columns for trait", trait, "not found in the dataframe"))
+  }
+  
+  # Calculate FDR-adjusted p-values using the filtered results
+  adjusted_pvalues <- p.adjust(results_filtered[[p_value_col]], method = "BH")
+  
+  # Create a copy of results_filtered dataframe and add adjusted p-values
+  results_copy <- results_filtered
+  results_copy[[paste0("p.adjusted_", trait)]] <- adjusted_pvalues
+  
+  # Calculate counts for p-value < alpha
+  total_pval_alpha <- sum(results_copy[[p_value_col]] < alpha, na.rm = TRUE)
+  pos_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-adjusted < alpha (FDR)
+  total_pval_FDR <- sum(results_copy[[paste0("p.adjusted_", trait)]] < alpha, na.rm = TRUE)
+  pos_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait)]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait)]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-value < Bonferroni
+  total_pval_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni, na.rm = TRUE)
+  pos_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Create a summary dataframe
+  summary_df <- data.frame(
+    Trait = trait,
+    Threshold = c("p < 0.05", "p < FDR", "p < Bonferroni"),
+    Total = c(total_pval_alpha, total_pval_FDR, total_pval_Bonf),
+    Positive_Estimates = c(pos_est_alpha, pos_est_FDR, pos_est_Bonf),
+    Negative_Estimates = c(neg_est_alpha, neg_est_FDR, neg_est_Bonf)
+  )
+  
+  return(summary_df)
+}
+
+# List of traits
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+# Generate summary tables for each trait and combine them
+summary_table <- do.call(rbind, lapply(traits, summarize_trait))
+
+# Print the summary table
+print(summary_table)
+
+```
+
+```{r}
+write.table(results, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_results_age_sex_bmi_t2d.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

@@ -1,0 +1,890 @@
+---
+title: "mesa_epi_regressions_by_ancestry_olink"
+author: "J Nicholas"
+date: "2024-07-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(broom)
+```
+
+```{r}
+# Read in formatted invn olink data
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/formatted_input_data/mesa_olink3k_invn_with_covar.txt')
+
+# Read in key that I will use to merge protein information into results
+key<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+# select relevant key columns 
+key<-key %>%dplyr::select('UniProt','OlinkID','Target_Full_Name_Soma')
+
+key<-key%>%distinct(OlinkID, .keep_all = T)
+
+probes_to_keep<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/traits_and_covariates/tensorqtl_pipeline_april2024/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_WGS_assigned_ancestry_n1886_03182024.txt')
+```
+
+
+
+```{r}
+# Merge olink data and ancestry
+dat<-inner_join(dat, ancestry, by = c("sidno","NWDID"="SAMPLE_ID"))
+dat<-dat%>%select(sidno, TOM_ID, NWDID, age1c:diabet1, Ancestry, everything())
+
+dat$Plate_Number <- sub("^Plate_", "", dat$PlateID)
+
+dat$Plate_Number<-as.numeric(dat$Plate_Number)
+table(dat$Plate_Number)
+```
+
+```{r}
+# Split the data into 4 groups based on Ancestry
+groups <- split(dat, dat$Ancestry)
+```
+
+
+```{r}
+### TYPE 2 DIABETES 
+perform_logistic_regression <- function(dat, trait, covariates) {
+  # Create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("diabet1 ~", paste(c(trait, covariates), collapse = "+")))
+  
+  # Perform logistic regression
+  model <- glm(formula, data = dat, family = binomial)
+  
+  # Extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  # Return the dataframe of coefficients
+  return(coef_df)
+}
+
+# Covariates to include in the model
+covariates <- c("Empirical_batch", "Plate_Number", "age1c", "gender1", "site1c")
+
+# Initialize an empty list to store the coefficient dataframes for each group
+group_results <- list()
+
+# Iterate over each group
+for (group_name in names(groups)) {
+  group_data <- groups[[group_name]]
+  
+  # Initialize an empty list to store the coefficient dataframes for each trait in the current group
+  coef_list <- list()
+  
+  # Get all column names that start with "OID"
+  seq_columns <- colnames(group_data)[grepl("^OID", colnames(group_data))]
+  
+  # Iterate perform_logistic_regression function over each trait column (excluding the outcome variable)
+  for (trait in seq_columns) {
+    coef_df <- perform_logistic_regression(group_data, trait, covariates)
+    
+    # Store the coefficient dataframe in the list
+    coef_list[[trait]] <- coef_df
+  }
+  
+  # Combine the coefficient dataframes into a single dataframe for the current group
+  group_coef_df <- bind_rows(coef_list, .id = "trait")
+  
+  colnames(group_coef_df)[colnames(group_coef_df) == 'SeqId_Soma'] <- 'trait'
+  
+  group_coef_df$term <- ifelse(group_coef_df$term == group_coef_df$trait, "trait", group_coef_df$term)
+  
+  # Subset measures corresponding to protein measure only
+  group_coef_df <- subset(group_coef_df, term == "trait")
+  
+  # Store the results for the current group
+  group_results[[group_name]] <- group_coef_df
+}
+
+# Combine the results from all groups into a single dataframe
+t2d_results <- bind_rows(group_results, .id = "Ancestry")
+
+# Define a function to add a suffix to selected columns
+add_suffix <- function(df, columns, suffix) {
+  df %>%
+    rename_with(~ paste0(., suffix), all_of(columns))
+}
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_T2D" to the selected columns
+t2d_results <- add_suffix(t2d_results, selected_columns, "_T2D")
+
+# Reformat 
+t2d_results_wide <- t2d_results %>%
+  tidyr::pivot_wider(
+    names_from = Ancestry,
+    values_from = c(estimate_T2D, std.error_T2D, statistic_T2D, p.value_T2D),
+    names_sep = "_"
+  )
+```
+
+```{r}
+#### RUN BMI REGRESSION PER ANCESTRY ####
+
+# Function to perform linear regression with varying input trait and covariates
+perform_linear_regression <- function(dat, trait, covariates) {
+  # Create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("bmi1c ~", paste(c(trait, covariates), collapse = "+")))
+  
+  # Perform linear regression
+  model <- lm(formula, data = dat)
+  
+  # Extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  # Return the dataframe of coefficients
+  return(coef_df)
+}
+
+# Covariates to include in the model
+covariates <- c("age1c", "gender1", "Empirical_batch", "Plate_Number", "site1c")
+
+# Initialize an empty list to store the coefficient dataframes for each ancestry
+group_results <- list()
+
+# Iterate over each group (assuming ancestries are stored in 'groups')
+for (group_name in names(groups)) {
+  group_data <- groups[[group_name]]
+  
+  # Initialize an empty list to store the coefficient dataframes for each trait in the current group
+  coef_list <- list()
+  
+  # Get all column names that start with "OID"
+  seq_columns <- colnames(group_data)[grepl("^OID", colnames(group_data))]
+  
+  # Iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+  for (trait in seq_columns) {
+    coef_df <- perform_linear_regression(group_data, trait, covariates)
+    
+    # Store the coefficient dataframe in the list
+    coef_list[[trait]] <- coef_df
+  }
+  
+  # Combine the coefficient dataframes into a single dataframe for the current group (ancestry)
+  group_coef_df <- bind_rows(coef_list, .id = "trait")
+  
+  # Rename 'term' column where it matches 'trait'
+  group_coef_df$term <- ifelse(group_coef_df$term == group_coef_df$trait, "trait", group_coef_df$term)
+  
+  # Subset measures corresponding to 'trait' only
+  group_coef_df <- subset(group_coef_df, term == "trait")
+  
+  # Store the results for the current group (ancestry)
+  group_results[[group_name]] <- group_coef_df
+}
+
+# Combine the results from all groups into a single dataframe
+bmi_results <- bind_rows(group_results, .id = "Ancestry")
+
+# Define a function to add a suffix to selected columns
+add_suffix <- function(df, columns, suffix) {
+  df %>%
+    rename_with(~ paste0(., suffix), all_of(columns))
+}
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_BMI" to the selected columns
+bmi_results <- add_suffix(bmi_results, selected_columns, "_BMI")
+
+# Reformat bmi_results into wide format
+bmi_results_wide <- bmi_results %>%
+  tidyr::pivot_wider(
+    names_from = Ancestry,
+    values_from = c(estimate_BMI, std.error_BMI, statistic_BMI, p.value_BMI),
+    names_sep = "_"
+  )
+
+bmi_results_wide
+```
+```{r}
+#### RUN AGE REGRESSION PER ANCESTRY ####
+
+# Function to perform linear regression with varying input trait and covariates
+perform_linear_regression <- function(dat, trait, covariates) {
+  # Create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("age1c ~", paste(c(trait, covariates), collapse = "+")))
+  
+  # Perform linear regression
+  model <- lm(formula, data = dat)
+  
+  # Extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  # Return the dataframe of coefficients
+  return(coef_df)
+}
+
+# Covariates to include in the model
+covariates <- c("Empirical_batch", "Plate_Number", "site1c")
+
+# Initialize an empty list to store the coefficient dataframes for each ancestry
+group_results <- list()
+
+# Iterate over each ancestry group (assuming ancestries are stored in 'groups')
+for (group_name in names(groups)) {
+  group_data <- groups[[group_name]]
+  
+  # Initialize an empty list to store the coefficient dataframes for each trait in the current ancestry
+  coef_list <- list()
+  
+  # Get all column names that start with "OID"
+  seq_columns <- colnames(group_data)[grepl("^OID", colnames(group_data))]
+  
+  # Iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+  for (trait in seq_columns) {
+    coef_df <- perform_linear_regression(group_data, trait, covariates)
+    
+    # Store the coefficient dataframe in the list
+    coef_list[[trait]] <- coef_df
+  }
+  
+  # Combine the coefficient dataframes into a single dataframe for the current ancestry
+  group_coef_df <- bind_rows(coef_list, .id = "trait")
+  
+  # Rename 'term' column where it matches 'trait'
+  group_coef_df$term <- ifelse(group_coef_df$term == group_coef_df$trait, "trait", group_coef_df$term)
+  
+  # Subset measures corresponding to 'trait' only
+  group_coef_df <- subset(group_coef_df, term == "trait")
+  
+  # Store the results for the current ancestry
+  group_results[[group_name]] <- group_coef_df
+}
+
+# Combine the results from all ancestries into a single dataframe
+age_results <- bind_rows(group_results, .id = "Ancestry")
+
+# Define a function to add a suffix to selected columns
+add_suffix <- function(df, columns, suffix) {
+  df %>%
+    rename_with(~ paste0(., suffix), all_of(columns))
+}
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_Age" to the selected columns
+age_results <- add_suffix(age_results, selected_columns, "_Age")
+
+# Reformat age_results into wide format 
+age_results_wide <- age_results %>%
+   tidyr::pivot_wider(
+     names_from = Ancestry,
+     values_from = c(estimate_Age, std.error_Age, statistic_Age, p.value_Age),
+     names_sep = "_"
+   )
+
+# age_results_wide now contains the combined results from age regression per ancestry
+age_results_wide
+```
+
+```{r}
+#### RUN GENDER REGRESSION PER ANCESTRY ####
+
+# Function to perform linear regression with varying input trait and covariates
+perform_linear_regression <- function(dat, trait, covariates) {
+  # Create a formula using the trait and covariates as predictors
+  formula <- as.formula(paste("gender1 ~", paste(c(trait, covariates), collapse = "+")))
+  
+  # Perform linear regression
+  model <- lm(formula, data = dat)
+  
+  # Extract coefficients and convert them to a dataframe
+  coef_df <- tidy(model)
+  
+  # Return the dataframe of coefficients
+  return(coef_df)
+}
+
+# Covariates to include in the model
+covariates <- c("Empirical_batch", "Plate_Number", "site1c")
+
+# Initialize an empty list to store the coefficient dataframes for each ancestry
+group_results <- list()
+
+# Iterate over each ancestry group (assuming ancestries are stored in 'groups')
+for (group_name in names(groups)) {
+  group_data <- groups[[group_name]]
+  
+  # Initialize an empty list to store the coefficient dataframes for each trait in the current ancestry
+  coef_list <- list()
+  
+  # Get all column names that start with "OID"
+  seq_columns <- colnames(group_data)[grepl("^OID", colnames(group_data))]
+  
+  # Iterate perform_linear_regression function over each trait column (excluding the outcome variable)
+  for (trait in seq_columns) {
+    coef_df <- perform_linear_regression(group_data, trait, covariates)
+    
+    # Store the coefficient dataframe in the list
+    coef_list[[trait]] <- coef_df
+  }
+  
+  # Combine the coefficient dataframes into a single dataframe for the current ancestry
+  group_coef_df <- bind_rows(coef_list, .id = "trait")
+  
+  # Rename 'term' column where it matches 'trait'
+  group_coef_df$term <- ifelse(group_coef_df$term == group_coef_df$trait, "trait", group_coef_df$term)
+  
+  # Subset measures corresponding to 'trait' only
+  group_coef_df <- subset(group_coef_df, term == "trait")
+  
+  # Store the results for the current ancestry
+  group_results[[group_name]] <- group_coef_df
+}
+
+# Combine the results from all ancestries into a single dataframe
+sex_results <- bind_rows(group_results, .id = "Ancestry")
+
+# Define a function to add a suffix to selected columns
+add_suffix <- function(df, columns, suffix) {
+  df %>%
+    rename_with(~ paste0(., suffix), all_of(columns))
+}
+
+# Columns to which we want to add the suffix
+selected_columns <- c("estimate", "std.error", "statistic", "p.value")
+
+# Add the suffix "_Sex" to the selected columns
+sex_results <- add_suffix(sex_results, selected_columns, "_Sex")
+
+# Reformat sex_results into wide format if needed
+ sex_results_wide <- sex_results %>%
+   tidyr::pivot_wider(
+     names_from = Ancestry,
+     values_from = c(estimate_Sex, std.error_Sex, statistic_Sex, p.value_Sex),
+     names_sep = "_"
+   )
+
+# sex_results_wide now contains the combined results from gender regression per ancestry
+sex_results_wide
+```
+```{r}
+#### RUN T2D INTER-ANCESTRY EFFECT SIZE HETEROGENEITY ####
+# Initialize vectors to store Cochran's Q and p-values
+# Initialize vectors to store Cochran's Q and p-values
+cochrans_q <- numeric(nrow(t2d_results_wide))
+cochrans_q_p <- numeric(nrow(t2d_results_wide))
+
+# Loop through each row
+for (i in 1:nrow(t2d_results_wide)) {
+  # Extract numeric estimates and standard errors for each ancestry
+  estimates <- as.numeric(c(t2d_results_wide[i, "estimate_T2D_AFR"],
+                 t2d_results_wide[i, "estimate_T2D_AMR"],
+                 t2d_results_wide[i, "estimate_T2D_EAS"],
+                 t2d_results_wide[i, "estimate_T2D_EUR"]))
+  
+  # Convert standard errors to numeric (coerce if necessary)
+  std_errors <- as.numeric(c(t2d_results_wide[i, "std.error_T2D_AFR"],
+                             t2d_results_wide[i, "std.error_T2D_AMR"],
+                             t2d_results_wide[i, "std.error_T2D_EAS"],
+                             t2d_results_wide[i, "std.error_T2D_EUR"]))
+
+  
+  # Calculate weights as inverse of squared standard errors
+  weights <- 1 / (std_errors^2)
+  
+  # Calculate weighted mean estimate
+  weighted_mean <- sum(weights * estimates) / sum(weights)
+  
+  # Calculate Cochran's Q statistic
+  Q <- sum(weights * (estimates - weighted_mean)^2)
+  
+  # Degrees of freedom (number of groups - 1)
+  df <- length(estimates) - 1
+  
+  # Calculate p-value for Cochran's Q statistic
+  p_value <- pchisq(Q, df = df, lower.tail = FALSE)
+  
+  # Store Cochran's Q and p-values in vectors
+  cochrans_q[i] <- Q
+  cochrans_q_p[i] <- p_value
+}
+
+# Add Cochran's Q and p-values to the dataframe
+t2d_results_wide$Cochrans_Q <- cochrans_q
+t2d_results_wide$Cochrans_Q_p <- cochrans_q_p
+
+# Print results with Cochran's Q and p-values
+print(t2d_results_wide[, c("trait", "Cochrans_Q", "Cochrans_Q_p")])
+
+# Rename Cochran's Q columns
+colnames(t2d_results_wide)[colnames(t2d_results_wide) == 'Cochrans_Q'] <- 'Cochrans_Q_T2D'
+colnames(t2d_results_wide)[colnames(t2d_results_wide) == 'Cochrans_Q_p'] <- 'Cochrans_Q_p_T2D'
+```
+
+
+```{r}
+#### RUN BMI INTER-ANCESTRY EFFECT SIZE HETEROGENEITY ####
+# Initialize vectors to store Cochran's Q and p-values
+cochrans_q <- numeric(nrow(bmi_results_wide))
+cochrans_q_p <- numeric(nrow(bmi_results_wide))
+
+# Loop through each row
+for (i in 1:nrow(bmi_results_wide)) {
+  # Extract numeric estimates and standard errors for each ancestry
+  estimates <- as.numeric(c(bmi_results_wide[i, "estimate_BMI_AFR"],
+                 bmi_results_wide[i, "estimate_BMI_AMR"],
+                 bmi_results_wide[i, "estimate_BMI_EAS"],
+                 bmi_results_wide[i, "estimate_BMI_EUR"]))
+  
+  std_errors <- as.numeric(c(bmi_results_wide[i, "std.error_BMI_AFR"],
+                  bmi_results_wide[i, "std.error_BMI_AMR"],
+                  bmi_results_wide[i, "std.error_BMI_EAS"],
+                  bmi_results_wide[i, "std.error_BMI_EUR"]))
+  
+  # Check for NA values in estimates or standard errors
+  if (any(is.na(estimates)) || any(is.na(std_errors))) {
+    cochrans_q[i] <- NA
+    cochrans_q_p[i] <- NA
+    next  # Skip to next iteration if there are NA values
+  }
+  
+  # Calculate weights as inverse of squared standard errors
+  weights <- 1 / (std_errors^2)
+  
+  # Calculate weighted mean estimate
+  weighted_mean <- sum(weights * estimates) / sum(weights)
+  
+  # Calculate Cochran's Q statistic
+  Q <- sum(weights * (estimates - weighted_mean)^2)
+  
+  # Degrees of freedom (number of groups - 1)
+  df <- length(estimates) - 1
+  
+  # Calculate p-value for Cochran's Q statistic
+  p_value <- pchisq(Q, df = df, lower.tail = FALSE)
+  
+  # Store Cochran's Q and p-values in vectors
+  cochrans_q[i] <- Q
+  cochrans_q_p[i] <- p_value
+}
+
+# Add Cochran's Q and p-values to the dataframe
+bmi_results_wide$Cochrans_Q <- cochrans_q
+bmi_results_wide$Cochrans_Q_p <- cochrans_q_p
+
+# Print results with Cochran's Q and p-values
+print(bmi_results_wide[, c("trait", "Cochrans_Q", "Cochrans_Q_p")])
+
+colnames(bmi_results_wide)[colnames(bmi_results_wide) == 'Cochrans_Q'] <- 'Cochrans_Q_BMI'
+colnames(bmi_results_wide)[colnames(bmi_results_wide) == 'Cochrans_Q_p'] <- 'Cochrans_Q_p_BMI'
+```
+
+```{r}
+#### RUN SEX INTER-ANCESTRY EFFECT SIZE HETEROGENEITY ####
+# Initialize vectors to store Cochran's Q and p-values
+cochrans_q <- numeric(nrow(sex_results_wide))
+cochrans_q_p <- numeric(nrow(sex_results_wide))
+
+# Loop through each row
+for (i in 1:nrow(sex_results_wide)) {
+  # Extract numeric estimates and standard errors for each ancestry
+  estimates <- as.numeric(c(sex_results_wide[i, "estimate_Sex_AFR"],
+                 sex_results_wide[i, "estimate_Sex_AMR"],
+                 sex_results_wide[i, "estimate_Sex_EAS"],
+                 sex_results_wide[i, "estimate_Sex_EUR"]))
+  
+  std_errors <- as.numeric(c(sex_results_wide[i, "std.error_Sex_AFR"],
+                  sex_results_wide[i, "std.error_Sex_AMR"],
+                  sex_results_wide[i, "std.error_Sex_EAS"],
+                  sex_results_wide[i, "std.error_Sex_EUR"]))
+  
+  # Check for NA values in estimates or standard errors
+  if (any(is.na(estimates)) || any(is.na(std_errors))) {
+    cochrans_q[i] <- NA
+    cochrans_q_p[i] <- NA
+    next  # Skip to next iteration if there are NA values
+  }
+  
+  # Calculate weights as inverse of squared standard errors
+  weights <- 1 / (std_errors^2)
+  
+  # Calculate weighted mean estimate
+  weighted_mean <- sum(weights * estimates) / sum(weights)
+  
+  # Calculate Cochran's Q statistic
+  Q <- sum(weights * (estimates - weighted_mean)^2)
+  
+  # Degrees of freedom (number of groups - 1)
+  df <- length(estimates) - 1
+  
+  # Calculate p-value for Cochran's Q statistic
+  p_value <- pchisq(Q, df = df, lower.tail = FALSE)
+  
+  # Store Cochran's Q and p-values in vectors
+  cochrans_q[i] <- Q
+  cochrans_q_p[i] <- p_value
+}
+
+# Add Cochran's Q and p-values to the dataframe
+sex_results_wide$Cochrans_Q <- cochrans_q
+sex_results_wide$Cochrans_Q_p <- cochrans_q_p
+
+# Print results with Cochran's Q and p-values
+print(sex_results_wide[, c("trait", "Cochrans_Q", "Cochrans_Q_p")])
+
+colnames(sex_results_wide)[colnames(sex_results_wide) == 'Cochrans_Q'] <- 'Cochrans_Q_Sex'
+colnames(sex_results_wide)[colnames(sex_results_wide) == 'Cochrans_Q_p'] <- 'Cochrans_Q_p_Sex'
+```
+
+```{r}
+#### RUN AGE INTER-ANCESTRY EFFECT SIZE HETEROGENEITY ####
+# Initialize vectors to store Cochran's Q and p-values
+cochrans_q <- numeric(nrow(age_results_wide))
+cochrans_q_p <- numeric(nrow(age_results_wide))
+
+# Loop through each row
+for (i in 1:nrow(age_results_wide)) {
+  # Extract numeric estimates and standard errors for each ancestry
+  estimates <- as.numeric(c(age_results_wide[i, "estimate_Age_AFR"],
+                 age_results_wide[i, "estimate_Age_AMR"],
+                 age_results_wide[i, "estimate_Age_EAS"],
+                 age_results_wide[i, "estimate_Age_EUR"]))
+  
+  std_errors <- as.numeric(c(age_results_wide[i, "std.error_Age_AFR"],
+                  age_results_wide[i, "std.error_Age_AMR"],
+                  age_results_wide[i, "std.error_Age_EAS"],
+                  age_results_wide[i, "std.error_Age_EUR"]))
+  
+  # Check for NA values in estimates or standard errors
+  if (any(is.na(estimates)) || any(is.na(std_errors))) {
+    cochrans_q[i] <- NA
+    cochrans_q_p[i] <- NA
+    next  # Skip to next iteration if there are NA values
+  }
+  
+  # Calculate weights as inverse of squared standard errors
+  weights <- 1 / (std_errors^2)
+  
+  # Calculate weighted mean estimate
+  weighted_mean <- sum(weights * estimates) / sum(weights)
+  
+  # Calculate Cochran's Q statistic
+  Q <- sum(weights * (estimates - weighted_mean)^2)
+  
+  # Degrees of freedom (number of groups - 1)
+  df <- length(estimates) - 1
+  
+  # Calculate p-value for Cochran's Q statistic
+  p_value <- pchisq(Q, df = df, lower.tail = FALSE)
+  
+  # Store Cochran's Q and p-values in vectors
+  cochrans_q[i] <- Q
+  cochrans_q_p[i] <- p_value
+}
+
+# Add Cochran's Q and p-values to the dataframe
+age_results_wide$Cochrans_Q <- cochrans_q
+age_results_wide$Cochrans_Q_p <- cochrans_q_p
+
+# Print results with Cochran's Q and p-values
+print(age_results_wide[, c("trait", "Cochrans_Q", "Cochrans_Q_p")])
+
+colnames(age_results_wide)[colnames(age_results_wide) == 'Cochrans_Q'] <- 'Cochrans_Q_Age'
+colnames(age_results_wide)[colnames(age_results_wide) == 'Cochrans_Q_p'] <- 'Cochrans_Q_p_Age'
+```
+
+```{r}
+# Join all results together
+results<-full_join(age_results_wide, sex_results_wide)
+results<-full_join(results, bmi_results_wide)
+results<-full_join(results, t2d_results_wide)
+
+results$term<-NULL
+
+results<-inner_join(key, results, by=c("OlinkID"="trait"))
+```
+
+```{r}
+#### MAKE A SUMMARY PAGE #### 
+
+# Define the significance thresholds
+alpha <- 0.05
+Bonferroni <- 0.05 / nrow(results)  # Adjust Bonferroni correction based on the number of tests
+
+# Function to calculate FDR-adjusted p-values and summarize statistics for a given trait and ancestry
+summarize_trait <- function(trait, ancestry) {
+  p_value_col <- paste0("p.value_", trait, "_", ancestry)
+  estimate_col <- paste0("estimate_", trait, "_", ancestry)
+  
+  # Check if columns exist in the dataframe
+  if (!(p_value_col %in% colnames(results)) || !(estimate_col %in% colnames(results))) {
+    stop(paste("Columns for trait", trait, "and ancestry", ancestry, "not found in the dataframe"))
+  }
+  
+  # Calculate FDR-adjusted p-values
+  adjusted_pvalues <- p.adjust(results[[p_value_col]], method = "BH")
+  
+  # Create a copy of results dataframe and add adjusted p-values
+  results_copy <- results
+  results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] <- adjusted_pvalues
+  
+  # Calculate counts for p-value < alpha
+  total_pval_alpha <- sum(results_copy[[p_value_col]] < alpha, na.rm = TRUE)
+  pos_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-adjusted < alpha (FDR)
+  total_pval_FDR <- sum(results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] < alpha, na.rm = TRUE)
+  pos_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-value < Bonferroni
+  total_pval_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni, na.rm = TRUE)
+  pos_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Create a summary dataframe
+  summary_df <- data.frame(
+    Trait = trait,
+    Ancestry = ancestry,
+    Threshold = c("p < 0.05", "p < FDR", "p < Bonferroni"),
+    Total = c(total_pval_alpha, total_pval_FDR, total_pval_Bonf),
+    Positive_Estimates = c(pos_est_alpha, pos_est_FDR, pos_est_Bonf),
+    Negative_Estimates = c(neg_est_alpha, neg_est_FDR, neg_est_Bonf)
+  )
+  
+  return(summary_df)
+}
+
+# List of traits and ancestries
+traits <- c("Age", "Sex", "BMI", "T2D")
+Ancestry <- c("AFR", "AMR", "EAS", "EUR")
+
+# Generate summary tables for each trait and ancestry combination and combine them
+summary_table <- do.call(rbind, lapply(traits, function(trait) {
+  do.call(rbind, lapply(Ancestry, function(ancestry) {
+    summarize_trait(trait, ancestry)
+  }))
+}))
+
+# Print the summary table
+print(summary_table)
+
+```
+
+```{r}
+#### GENERATE ASSOCIATION COUNTS FOR FILTERED PROBES ####
+# Filter results based on probes to keep
+results_filtered <- results %>% 
+  filter(OlinkID %in% probes_to_keep$OlinkID)
+
+# Define the significance thresholds
+alpha <- 0.05
+Bonferroni <- 0.05 / nrow(results_filtered)  # Adjust Bonferroni correction based on the number of tests
+
+# Function to calculate FDR-adjusted p-values and summarize statistics for a given trait and ancestry
+summarize_trait <- function(trait, ancestry) {
+  p_value_col <- paste0("p.value_", trait, "_", ancestry)
+  estimate_col <- paste0("estimate_", trait, "_", ancestry)
+  
+  # Check if columns exist in the dataframe
+  if (!(p_value_col %in% colnames(results_filtered)) || !(estimate_col %in% colnames(results_filtered))) {
+    stop(paste("Columns for trait", trait, "and ancestry", ancestry, "not found in the dataframe"))
+  }
+  
+  # Calculate FDR-adjusted p-values using filtered results
+  adjusted_pvalues <- p.adjust(results_filtered[[p_value_col]], method = "BH")
+  
+  # Create a copy of results_filtered dataframe and add adjusted p-values
+  results_copy <- results_filtered  # Create a copy of filtered results
+  
+  # Replace the p.adjusted column for the specific trait and ancestry
+  results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] <- adjusted_pvalues
+  
+  # Calculate counts for p-value < alpha
+  total_pval_alpha <- sum(results_copy[[p_value_col]] < alpha, na.rm = TRUE)
+  pos_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_alpha <- sum(results_copy[[p_value_col]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-adjusted < alpha (FDR)
+  total_pval_FDR <- sum(results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] < alpha, na.rm = TRUE)
+  pos_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] < alpha & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_FDR <- sum(results_copy[[paste0("p.adjusted_", trait, "_", ancestry)]] < alpha & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Calculate counts for p-value < Bonferroni
+  total_pval_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni, na.rm = TRUE)
+  pos_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] > 0, na.rm = TRUE)
+  neg_est_Bonf <- sum(results_copy[[p_value_col]] < Bonferroni & results_copy[[estimate_col]] < 0, na.rm = TRUE)
+  
+  # Create a summary dataframe
+  summary_df_filtered <- data.frame(
+    Trait = trait,
+    Ancestry = ancestry,
+    Threshold = c("p < 0.05", "p < FDR", "p < Bonferroni"),
+    Total = c(total_pval_alpha, total_pval_FDR, total_pval_Bonf),
+    Positive_Estimates = c(pos_est_alpha, pos_est_FDR, pos_est_Bonf),
+    Negative_Estimates = c(neg_est_alpha, neg_est_FDR, neg_est_Bonf)
+  )
+  
+  return(summary_df_filtered)
+}
+
+# List of traits and ancestries
+traits <- c("Age", "Sex", "BMI", "T2D")
+Ancestry <- c("AFR", "AMR", "EAS", "EUR")
+
+# Generate summary tables for each trait and ancestry combination and combine them
+summary_df_filtered <- do.call(rbind, lapply(traits, function(trait) {
+  do.call(rbind, lapply(Ancestry, function(ancestry) {
+    summarize_trait(trait, ancestry)
+  }))
+}))
+
+# Print the summary table
+print(summary_df_filtered)
+```
+
+```{r}
+# Assuming Cochran's Q p-values are stored in results$Cochrans_Q_p_trait
+# Define the significance thresholds
+alpha <- 0.05
+Bonferroni <- 0.05 / nrow(results)  # Adjust Bonferroni correction based on the number of tests
+
+# Function to calculate counts of Cochran's Q significantly heterogeneous for each trait and threshold
+calculate_cochrans_q_summary <- function(results, trait) {
+  # Extract Cochran's Q p-values for the trait
+  cochrans_q_p_col <- paste0("Cochrans_Q_p_", trait)
+  cochrans_q_p_values <- results[[cochrans_q_p_col]]
+  
+  # Calculate counts for Cochran's Q < alpha
+  total_cochrans_q_alpha <- sum(cochrans_q_p_values < alpha, na.rm = TRUE)
+  
+  # Calculate counts for Cochran's Q < FDR
+  total_cochrans_q_FDR <- sum(cochrans_q_p_values < p.adjust(alpha, method = "BH"), na.rm = TRUE)
+  
+  # Calculate counts for Cochran's Q < Bonferroni
+  total_cochrans_q_Bonf <- sum(cochrans_q_p_values < Bonferroni, na.rm = TRUE)
+  
+  # Create summary dataframe
+  summary_df <- data.frame(
+    Trait = trait,
+    Threshold = c("p < 0.05", "p < FDR", "p < Bonferroni"),
+    Total = c(total_cochrans_q_alpha, total_cochrans_q_FDR, total_cochrans_q_Bonf)
+  )
+  
+  return(summary_df)
+}
+
+# List of traits
+traits <- c("Age", "Sex", "BMI", "T2D")  # Adjust based on your specific traits
+
+# Initialize an empty list to store summary dataframes for each trait
+summary_list <- list()
+
+# Loop through each trait to calculate summaries
+for (trait in traits) {
+  summary_list[[trait]] <- calculate_cochrans_q_summary(results, trait)
+}
+
+# Combine all summary dataframes into one dataframe
+cochran_summary <- do.call(rbind, summary_list)
+
+# Print the summary dataframe
+print(cochran_summary)
+```
+
+```{r}
+### COCHRAN'S Q SUMMARY FOR FILTERED RESULTS 
+
+# Define the significance thresholds
+alpha <- 0.05
+Bonferroni <- 0.05 / nrow(results_filtered)  # Adjust Bonferroni correction based on the number of tests
+
+# Function to calculate counts of Cochran's Q significantly heterogeneous for each trait and threshold
+calculate_cochrans_q_summary <- function(results, trait) {
+  # Extract Cochran's Q p-values for the trait
+  cochrans_q_p_col <- paste0("Cochrans_Q_p_", trait)
+  cochrans_q_p_values <- results[[cochrans_q_p_col]]
+  
+  # Calculate counts for Cochran's Q < alpha
+  total_cochrans_q_alpha <- sum(cochrans_q_p_values < alpha, na.rm = TRUE)
+  
+  # Calculate counts for Cochran's Q < FDR
+  total_cochrans_q_FDR <- sum(cochrans_q_p_values < p.adjust(alpha, method = "BH"), na.rm = TRUE)
+  
+  # Calculate counts for Cochran's Q < Bonferroni
+  total_cochrans_q_Bonf <- sum(cochrans_q_p_values < Bonferroni, na.rm = TRUE)
+  
+  # Create summary dataframe
+  summary_df <- data.frame(
+    Trait = trait,
+    Threshold = c("p < 0.05", "p < FDR", "p < Bonferroni"),
+    Total = c(total_cochrans_q_alpha, total_cochrans_q_FDR, total_cochrans_q_Bonf)
+  )
+  
+  return(summary_df)
+}
+
+# List of traits
+traits <- c("Age", "Sex", "BMI", "T2D")  # Adjust based on your specific traits
+
+# Initialize an empty list to store summary dataframes for each trait
+summary_list <- list()
+
+# Loop through each trait to calculate summaries
+for (trait in traits) {
+  summary_list[[trait]] <- calculate_cochrans_q_summary(results_filtered, trait)
+}
+
+# Combine all summary dataframes into one dataframe
+cochran_summary_filtered <- do.call(rbind, summary_list)
+
+# Print the summary dataframe
+print(cochran_summary_filtered)
+```
+
+
+```{r}
+write.table(results, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_results_age_sex_bmi_t2d_BY_ANCESTRY_n1886_all_probes.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+
+write.table(summary_table, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_ALL_PROBES_COUNTS_age_sex_bmi_t2d_BY_ANCESTRY_n1886.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(summary_df_filtered, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_ONE_PROBE_PER_PROT_COUNTS_age_sex_bmi_t2d_BY_ANCESTRY_n1886.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(cochran_summary, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_HETEROGENEITY_ALL_PROBE_COUNTS_age_sex_bmi_t2d_BY_ANCESTRY_n1886.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(cochran_summary_filtered, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_HETEROGENEITY_ONE_PROBE_PER_PROT_COUNTS_age_sex_bmi_t2d_BY_ANCESTRY_n1886.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+
+

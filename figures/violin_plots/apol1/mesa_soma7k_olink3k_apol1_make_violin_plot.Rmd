@@ -1,0 +1,150 @@
+---
+title: "mesa_soma7k_olink3k_make_supar_violin_plot"
+author: "J Nicholas"
+date: "2024-05-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+
+```{r}
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_somascan7k_exam1_INVN_AMNL_hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_with_IDs.txt')
+
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_olink3k_exam1_INVN_updated.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_ancestry_and_race_all_participants_03182024.txt', header=F)
+
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_03182024.txt')
+
+# Specify seqID of interest
+seqID="seq.11510.31"
+  
+# Specify OID of interest
+OID="OID30708"
+
+# Specify SNP of interest (with X in front bc that's how R reads numeric cols in )
+snpID="X22_36265284_G_A"
+
+# Read in file containing snp information 
+snp<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_discordant/22.36265284.G.A.raw', sep=" ")
+
+output_prefix<-"/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/violin_plots/APOL1/"
+  
+ancestry<-ancestry%>%subset(!V3=="-")
+
+# Select data from each dataset
+soma<-soma%>%select(sidno, seqID)
+olink<-olink%>%select(sidno, OID)
+
+prot<-merge(soma, olink, by="sidno") #1,926
+
+# Merge protein data with participants to get NWDID (SAMPLE_ID) in 
+prot<-merge(prot, participants, by="sidno")
+
+prot$dbGaP_Subject_ID<-NULL
+
+prot<-prot%>%select(sidno, SAMPLE_ID, seqID, OID)
+
+# Merge protein data with ancestry data
+prot<-merge(prot, ancestry, by.x="SAMPLE_ID", by.y="V2")
+prot<-prot%>%select(SAMPLE_ID, sidno, V3, seqID, OID)
+
+colnames(prot)[colnames(prot) == 'V3'] <- 'Ancestry'
+```
+
+
+
+```{r}
+library(tidyr)
+library(ggplot2)
+
+# Convert prot to long format
+prot_long <- pivot_longer(prot, cols = c(seqID, OID), names_to = "Trait", values_to = "Value")
+
+# Create the PDF file for the plot
+pdf(paste0(output_prefix, seqID, "_", OID, "_unadjusted.pdf"), width = 10, height = 6)
+
+# Create the combined violin and box plot
+ggplot(prot_long, aes(x = interaction(Trait, Ancestry, sep = " - "), y = Value, fill = Trait)) +
+  geom_violin(position = position_dodge(width = 0.9), alpha = 0.5) +  # Violin plot
+  geom_boxplot(width = 0.1, position = position_dodge(width = 0.9), fill = "white", color = "black", outlier.shape = NA) +  # Box plot
+  scale_fill_manual(values = c("skyblue", "salmon"),
+                    labels = c("Olink","SomaScan")) +  # Custom fill colors for each trait
+  labs(x = "Ancestry", y = "APOL1 Measure", fill = "Trait") +  # Change x-axis label to "Ancestry"
+  theme_minimal() +  # Optional: Customize the theme
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 16, color = "black"),  # X-axis labels
+    axis.text.y = element_text(size = 16, color = "black"),  # Y-axis labels
+    axis.title = element_text(size = 16, color = "black"),  # Axis titles
+    legend.title = element_text(size = 16, color = "black"),  # Legend title
+    legend.text = element_text(size = 16, color = "black"),  # Legend text
+    panel.grid.major.x = element_blank()  # Remove vertical grid lines
+  ) +
+  scale_x_discrete(labels = c("AFR", "AFR", "AMR", "AMR", "EAS", "EAS", "EUR", "EUR"))  # Custom x-axis labels to ancestry
+
+# Close the PDF device
+dev.off()
+
+
+```
+
+```{r}
+#### GENERATE SNP ADJUSTED RESUTS ####
+
+# Merge snp information into proteomics dataframe
+prot<-merge(prot,snp,by.x="SAMPLE_ID", by.y="IID")
+
+# Creating formula to run soma residual the formula function
+formula_str <- as.formula(paste(seqID, " ~ ", "X22_36265284_G_A_G"))
+
+# Run linear model to generate residuals of seq.2652.15
+lm_result <- lm(formula_str, data = prot)
+prot$soma_residuals <- resid(lm_result)
+
+# Creating formula to run soma residual the formula function
+formula_str <- as.formula(paste(OID, " ~ ", "X22_36265284_G_A_G"))
+
+# Run linear model to generate Olink residuals
+lm_result <- lm(formula_str, data = prot)
+prot$olink_residuals <- resid(lm_result)
+
+prot_adj<-prot%>%select(SAMPLE_ID, sidno, Ancestry, X22_36265284_G_A_G, soma_residuals, olink_residuals)
+
+# Reshape the dataframe to long format
+prot_adj_long <- pivot_longer(prot_adj, cols = c("soma_residuals", "olink_residuals"), names_to = "Trait", values_to = "Value")
+```
+
+
+```{r}
+pdf(paste0(output_prefix, seqID, "_", OID, "_adjusted.pdf"), width = 10, height = 6)
+
+# Create the combined violin and box plot
+ggplot(prot_adj_long, aes(x = interaction(Trait, Ancestry, sep = " - "), y = Value, fill = Trait)) +
+  geom_violin(position = position_dodge(width = 0.9), alpha = 0.5) +  # Violin plot
+  geom_boxplot(width = 0.1, position = position_dodge(width = 0.9), fill = "white", color = "black", outlier.shape = NA) +  # Box plot
+  scale_fill_manual(
+    values = c("skyblue", "salmon"),  # Custom fill colors for each trait
+    labels = c("Olink","SomaScan")  # Custom legend labels
+  ) +
+  labs(x = "Ancestry", y = "PAV-adjusted suPAR Measure", fill = "Trait") +  # Set axis labels and legend title
+  theme_minimal() +  # Use minimal theme
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 16, color = "black"),  # Customize x-axis labels
+    axis.text.y = element_text(size = 16, color = "black"),  # Customize y-axis labels
+    axis.title = element_text(size = 16, color = "black"),  # Customize axis titles
+    legend.title = element_text(size = 16, color = "black"),  # Customize legend title
+    legend.text = element_text(size = 16, color = "black"),  # Customize legend text
+    panel.grid.major.x = element_blank()  # Remove vertical grid lines
+  ) +
+  scale_x_discrete(labels = c("AFR", "AFR", "AMR", "AMR", "EAS", "EAS", "EUR", "EUR"))  # Custom x-axis labels for ancestry
+
+dev.off()
+```
+
+
+

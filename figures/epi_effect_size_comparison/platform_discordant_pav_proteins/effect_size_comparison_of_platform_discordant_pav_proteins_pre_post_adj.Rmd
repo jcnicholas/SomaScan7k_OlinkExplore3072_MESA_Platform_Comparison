@@ -1,0 +1,348 @@
+---
+title: "platform_discordant_pqtl_images"
+author: "J Nicholas"
+date: "2024-11-20"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_path<-"/proj/raffieldlab/users/jnichol/proteomics/scripts_for_manuscript1/figures/epi_effect_size_comparison/platform_discordant_pav_proteins/images"
+
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/paper_tables/mesa_soma7k_olink3k_correlation_ANML_and_nonANML_with_ancestry_and_prior_studies_ST1.txt')
+
+
+corr<-corr%>%select(SeqId, OlinkID, pair_rank, rho_all_SMP)
+
+dat<-left_join(dat, corr, by=c("SeqId_Soma"="SeqId", "OlinkID"))
+```
+```{r}
+### SCATTERPLOT -- COLOR BY CORRELATION -- NO LEGEND VERISION
+# List of traits and corresponding column names in `dat`
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+dat$difference<-dat$correlation_post_adjustment-dat$correlation_pre_adjustment
+  
+# Iterate over each trait to create and save separate plots
+for (trait in traits) {
+
+  # Dynamically generate column names for the current trait
+  x_col <- paste0("Estimate_Soma_", trait)
+  y_col <- paste0("Estimate_Olink_", trait)
+  
+  # Calculate slope and R-squared for each trait
+  fit <- lm(dat[[y_col]] ~ dat[[x_col]])
+  slope <- coef(fit)[2]
+  r_squared <- summary(fit)$r.squared
+  
+  # Calculate max absolute value across both columns and set limits to ± that value
+  max_abs_val <- max(abs(c(dat[[x_col]], dat[[y_col]])), na.rm = TRUE) + 0.5
+  limits <- c(-max_abs_val, max_abs_val)
+  
+  # Define output file name for each plot
+  pdf_file <- paste0(output_path, "/mesa_soma7k_olink3k_effect_size_comparison_scatterplot_NO_LEGEND_PRE_ADJ", trait, "_probe_pairs.pdf")
+  
+  # Open a PDF device for the current plot
+  pdf(pdf_file, width = 7, height = 7)
+  
+  # Create the plot
+  plot <- ggplot(dat, aes_string(x = x_col, y = y_col, color = "difference")) +
+    geom_point(shape = 4, size = 6) +  # Adjust point shape and size as needed
+    geom_smooth(method = "lm", se = FALSE, color = "black") +  # Adds line of best fit
+    scale_x_continuous(limits = limits) +  # Dynamically sets x-axis range
+    scale_y_continuous(limits = limits) +  # Dynamically sets y-axis range
+    scale_color_gradient2(
+      low = "blue", mid = "gray", high = "red", midpoint = 0,  # Colors for rho range
+      limits = c(-1, 1),                                       # Sets legend range
+      name = "Pearson's r"                                             # Sets legend title
+    ) +
+    labs(
+      x = paste(trait, "Soma"),
+      y = paste(trait, "Olink"),
+      caption = paste("Slope =", round(slope, 3), ", R² =", round(r_squared, 3))  # Displays slope and R²
+    ) +
+    theme_minimal() +
+    theme(
+      legend.position = "none",          # Removes the legend
+      text = element_text(size = 22),    # Increases font size for all text elements
+      axis.title = element_text(size = 20),# Increases font size for axis titles
+      panel.grid = element_blank(),      # Removes all grid lines
+      axis.line = element_line(size = 0.5),# Adds axis lines
+      axis.ticks = element_line(size = 0.5)# Adds ticks for better visibility
+    ) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "grey") +  # Adds horizontal axis at y=0
+    geom_vline(xintercept = 0, linetype = "dashed", color = "grey")    # Adds vertical axis at x=0
+  
+  # Print the plot to the PDF device
+  print(plot)
+  
+  # Close the PDF device for the current plot
+  dev.off()
+}
+```
+```{r}
+### SCATTERPLOT -- COLOR BY SIGNFICANCE ON ONE BOTH OR NEITHER PLATORM -- NO LEGEND VERISION
+
+# Define significance threshold
+threshold <- 0.05 / 2708
+
+# List of traits to iterate through
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+# Iterate over each trait
+for (trait in traits) {
+  
+  # Dynamically create the significance category based on the trait
+  significance_column_soma <- paste("PValue_Soma_", trait, sep = "")
+  significance_column_olink <- paste("PValue_Olink_", trait, sep = "")
+  estimate_column_soma <- paste("Estimate_Soma_", trait, sep = "")
+  estimate_column_olink <- paste("Estimate_Olink_", trait, sep = "")
+  
+  dat$significance_category <- with(dat, ifelse(
+    get(significance_column_soma) < threshold & get(significance_column_olink) < threshold, "Both",
+    ifelse(get(significance_column_soma) < threshold, "Soma Only",
+           ifelse(get(significance_column_olink) < threshold, "Olink Only", "Neither")
+    )
+  ))
+  
+  # Dynamically generate column names for the current trait
+  x_col <- paste0("Estimate_Soma_", trait)
+  y_col <- paste0("Estimate_Olink_", trait)
+  
+  
+   # Calculate slope and R-squared for each trait
+  fit <- lm(dat[[y_col]] ~ dat[[x_col]])
+  slope <- coef(fit)[2]
+  r_squared <- summary(fit)$r.squared
+  corr <-cor(dat[[estimate_column_soma]], dat[[estimate_column_olink]])
+  
+  # Calculate max absolute value across both columns and set limits to ± that value
+  max_abs_val <- max(abs(c(dat[[estimate_column_soma]], dat[[estimate_column_olink]])), na.rm = TRUE) + 0.5
+  limits <- c(-max_abs_val, max_abs_val)
+  
+  # Define output file name for each plot
+  pdf_file <- paste0(output_path, "/mesa_soma7k_olink3k_effect_size_comparison_scatterplot_colored_by_significance_NO_LEGEND_Pre_Adj", trait, "_all_probe_pairs.pdf")
+  
+  # Open a PDF device for the current plot
+  pdf(pdf_file, width = 7, height = 7)
+  
+  # Generate the plot for the current trait
+  plot <- ggplot(dat, aes_string(x = estimate_column_soma, y = estimate_column_olink, color = "significance_category")) +
+    geom_point(shape = 4, size = 10) +
+    geom_smooth(method = "lm", se = FALSE, color = "black") +
+    scale_x_continuous(limits = limits) +
+    scale_y_continuous(limits = limits) +  # Using the same limits for x and y
+    scale_color_manual(
+      values = c("Both" = "purple", "Soma Only" = "red", "Olink Only" = "blue", "Neither" = "black"),
+      name = "Significance"
+    ) +
+    labs(
+      x = paste(trait, "Soma", sep = " "),
+      y = paste(trait, "Olink", sep = " ")
+    ) +
+    theme_minimal() +
+    theme(
+      legend.position = "none",
+      text = element_text(size = 22),
+      axis.title = element_text(size = 20),
+      panel.grid = element_blank(),
+      axis.line = element_line(size = 0.5),
+      axis.ticks = element_line(size = 0.5)
+    ) +
+    labs(
+      x = paste(trait, "Soma"),
+      y = paste(trait, "Olink"),
+      caption = paste("Slope =", round(slope, 3), ", R² =", round(r_squared, 3), ", Pearson's r =", round(corr, 3))  # Displays slope and R²
+    ) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "grey") +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "grey")
+  
+  # Print the plot to the PDF device
+  print(plot)
+  
+  # Close the PDF device for the current plot
+  dev.off()
+}
+```
+
+```{r}
+### SCATTERPLOT -- COLOR BY SIGNFICANCE ON ONE BOTH OR NEITHER PLATORM -- NO LEGEND VERISION
+
+# Define significance threshold
+threshold <- 0.05 / 2708
+
+# List of traits to iterate through
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+# Iterate over each trait
+for (trait in traits) {
+  
+  # Dynamically create the significance category based on the trait
+  significance_column_soma <- paste("PValue_Soma_Residuals_", trait, sep = "")
+  significance_column_olink <- paste("PValue_Olink_Residuals_", trait, sep = "")
+  estimate_column_soma <- paste("Estimate_Soma_Residuals_", trait, sep = "")
+  estimate_column_olink <- paste("Estimate_Olink_Residuals_", trait, sep = "")
+  
+  axis_defining_column_soma <- paste("Estimate_Soma_", trait, sep = "")
+  axis_defining_column_olink <- paste("Estimate_Olink_", trait, sep = "")
+  
+  dat$significance_category <- with(dat, ifelse(
+    get(significance_column_soma) < threshold & get(significance_column_olink) < threshold, "Both",
+    ifelse(get(significance_column_soma) < threshold, "Soma Only",
+           ifelse(get(significance_column_olink) < threshold, "Olink Only", "Neither")
+    )
+  ))
+  
+  # Dynamically generate column names for the current trait
+  x_col <- paste0("Estimate_Soma_Residuals_", trait)
+  y_col <- paste0("Estimate_Olink_Residuals_", trait)
+  
+  
+   # Calculate slope and R-squared for each trait
+  fit <- lm(dat[[y_col]] ~ dat[[x_col]])
+  slope <- coef(fit)[2]
+  r_squared <- summary(fit)$r.squared
+  corr <-cor(dat[[estimate_column_soma]], dat[[estimate_column_olink]])
+
+    # Calculate max absolute value across both columns and set limits to ± that value
+  max_abs_val <- max(abs(c(dat[[axis_defining_column_soma]], dat[[axis_defining_column_olink]])), na.rm = TRUE) + 0.5
+  limits <- c(-max_abs_val, max_abs_val)
+  
+  # Define output file name for each plot
+  pdf_file <- paste0(output_path, "/mesa_soma7k_olink3k_effect_size_comparison_scatterplot_colored_by_significance_NO_LEGEND_Post_Adj", trait, "_all_probe_pairs.pdf")
+  
+  # Open a PDF device for the current plot
+  pdf(pdf_file, width = 7, height = 7)
+  
+  # Generate the plot for the current trait
+  plot <- ggplot(dat, aes_string(x = estimate_column_soma, y = estimate_column_olink, color = "significance_category")) +
+    geom_point(shape = 4, size = 10) +
+    geom_smooth(method = "lm", se = FALSE, color = "black") +
+    scale_x_continuous(limits = limits) +
+    scale_y_continuous(limits = limits) +  # Using the same limits for x and y
+    scale_color_manual(
+      values = c("Both" = "purple", "Soma Only" = "red", "Olink Only" = "blue", "Neither" = "black"),
+      name = "Significance"
+    ) +
+    labs(
+      x = paste(trait, "Soma", sep = " "),
+      y = paste(trait, "Olink", sep = " ")
+    ) +
+    theme_minimal() +
+    theme(
+      legend.position = "none",
+      text = element_text(size = 22),
+      axis.title = element_text(size = 20),
+      panel.grid = element_blank(),
+      axis.line = element_line(size = 0.5),
+      axis.ticks = element_line(size = 0.5)
+    ) +
+    labs(
+      x = paste(trait, "Soma"),
+      y = paste(trait, "Olink"),
+      caption = paste("Slope =", round(slope, 3), ", R² =", round(r_squared, 3), ", Pearson's r =", round(corr, 3))  # Displays slope and R²
+    ) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "grey") +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "grey")
+  
+  # Print the plot to the PDF device
+  print(plot)
+  
+  # Close the PDF device for the current plot
+  dev.off()
+}
+```
+
+```{r}
+ # Define significance threshold
+threshold <- 0.05 / 2708
+
+# List of traits to iterate through
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+# Iterate over each trait
+for (trait in traits) {
+  
+  # Dynamically create the significance category based on the trait
+  significance_column_soma <- paste("PValue_Soma_Residuals_", trait, sep = "")
+  significance_column_olink <- paste("PValue_Olink_Residuals_", trait, sep = "")
+  estimate_column_soma <- paste("Estimate_Soma_Residuals_", trait, sep = "")
+  estimate_column_olink <- paste("Estimate_Olink_Residuals_", trait, sep = "")
+  
+  axis_defining_column_soma <- paste("Estimate_Soma_", trait, sep = "")
+  axis_defining_column_olink <- paste("Estimate_Olink_", trait, sep = "")
+  
+  dat$significance_category <- with(dat, ifelse(
+    get(significance_column_soma) < threshold & get(significance_column_olink) < threshold, "Both",
+    ifelse(get(significance_column_soma) < threshold, "Soma Only",
+           ifelse(get(significance_column_olink) < threshold, "Olink Only", "Neither")
+    )
+  ))
+  
+  # Dynamically generate column names for the current trait
+  x_col <- paste0("Estimate_Soma_Residuals_", trait)
+  y_col <- paste0("Estimate_Olink_Residuals_", trait)
+  
+  
+   # Calculate slope and R-squared for each trait
+  fit <- lm(dat[[y_col]] ~ dat[[x_col]])
+  slope <- coef(fit)[2]
+  r_squared <- summary(fit)$r.squared
+  corr <-cor(dat[[estimate_column_soma]], dat[[estimate_column_olink]])
+
+    # Calculate max absolute value across both columns and set limits to ± that value
+  max_abs_val <- max(abs(c(dat[[axis_defining_column_soma]], dat[[axis_defining_column_olink]])), na.rm = TRUE) + 0.5
+  limits <- c(-max_abs_val, max_abs_val)
+  
+  # Define output file name for each plot
+  pdf_file <- paste0(output_path, "/mesa_soma7k_olink3k_effect_size_comparison_scatterplot_colored_by_significance_WITH_LEGEND_Post_Adj", trait, "_all_probe_pairs.pdf")
+  
+  # Open a PDF device for the current plot
+  pdf(pdf_file, width = 7, height = 7)
+  
+  # Generate the plot for the current trait
+  plot <- ggplot(dat, aes_string(x = estimate_column_soma, y = estimate_column_olink, color = "significance_category")) +
+    geom_point(shape = 4, size = 10) +
+    geom_smooth(method = "lm", se = FALSE, color = "black") +
+    scale_x_continuous(limits = limits) +
+    scale_y_continuous(limits = limits) +  # Using the same limits for x and y
+    scale_color_manual(
+      values = c("Both" = "purple", "Soma Only" = "red", "Olink Only" = "blue", "Neither" = "black"),
+      name = "Significance"
+    ) +
+    labs(
+      x = paste(trait, "Soma", sep = " "),
+      y = paste(trait, "Olink", sep = " ")
+    ) +
+    theme_minimal() +
+    theme(
+      text = element_text(size = 22),
+      axis.title = element_text(size = 20),
+      panel.grid = element_blank(),
+      axis.line = element_line(size = 0.5),
+      axis.ticks = element_line(size = 0.5)
+    ) +
+    labs(
+      x = paste(trait, "Soma"),
+      y = paste(trait, "Olink"),
+      caption = paste("Slope =", round(slope, 3), ", R² =", round(r_squared, 3), ", Pearson's r =", round(corr, 3))  # Displays slope and R²
+    ) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "grey") +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "grey")
+  
+  # Print the plot to the PDF device
+  print(plot)
+  
+  # Close the PDF device for the current plot
+  dev.off()
+}
+```
+```
+

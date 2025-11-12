@@ -1,0 +1,87 @@
+---
+title: "combine_soma_olink_plots"
+output: html_document
+date: "2025-08-25"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+# Combine paired PDFs: seq* on left, OID* on right
+if (!requireNamespace("magick", quietly = TRUE)) install.packages("magick")
+library(magick)
+library(stringr)
+library(dplyr)
+library(fs)
+library(purrr)
+library(pdftools)
+
+plot_output_dir<-"/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/NEW_LZ_plots/"
+
+# Directory where your per-locus PDFs were written:
+in_dir  <- plot_output_dir   # or set explicitly
+out_dir <- file.path(in_dir, "COMBINED")
+dir_create(out_dir)
+
+# Find candidate files
+files <- dir_ls(in_dir, regexp = "_STACKED_LZ_NOADJvsADJ_fixedX\\.pdf$", type = "file")
+
+# Parse pheno, gene, leadKey from filename
+# pattern: <pheno>_<gene>_<leadKey>_STACKED...
+rx <- "^([^_]+)_([^_]+)_(.+?)_STACKED_LZ_NOADJvsADJ_fixedX\\.pdf$"
+mat <- str_match(path_file(files), rx)
+parsed <- tibble(
+  file     = files,
+  pheno    = mat[,2],
+  gene     = mat[,3],
+  leadKey  = mat[,4]
+) %>%
+  dplyr::filter(!is.na(pheno), !is.na(gene), !is.na(leadKey)) %>%
+  mutate(side = case_when(
+    grepl("^seq", pheno, ignore.case = TRUE) ~ "seq",
+    grepl("^OID", pheno, ignore.case = TRUE) ~ "OID",
+    TRUE ~ "other"
+  ))
+
+# Pair by gene + leadKey (need one seq and one OID)
+pairs <- parsed %>%
+  dplyr::filter(side %in% c("seq","OID")) %>%
+  group_by(gene, leadKey) %>%
+  summarize(
+    seq_file = file[side == "seq"][1],
+    oid_file = file[side == "OID"][1],
+    .groups = "drop"
+  ) %>%
+  dplyr::filter(!is.na(seq_file), !is.na(oid_file))
+
+message("Found ", nrow(pairs), " seq/OID pairs to combine.")
+
+# Helper: read first page of PDF at high DPI, normalize heights, append side-by-side
+# Helper: read first page of PDF at high DPI, normalize heights, insert gap, append side-by-side
+combine_two_pdfs <- function(left_pdf, right_pdf, dpi = 300, gap_px = 40, gap_color = "white") {
+  left  <- magick::image_read_pdf(left_pdf, density = dpi)[1]
+  right <- magick::image_read_pdf(right_pdf, density = dpi)[1]
+  hi <- max(magick::image_info(left)$height, magick::image_info(right)$height, na.rm = TRUE)
+  left2  <- magick::image_scale(left,  paste0("x", hi))
+  right2 <- magick::image_scale(right, paste0("x", hi))
+  spacer <- magick::image_blank(width = gap_px, height = hi, color = gap_color)
+  magick::image_append(c(left2, spacer, right2), stack = FALSE)
+}
+
+
+# Build combined PDFs
+walk2(pairs$seq_file, pairs$oid_file, function(L, R) {
+  # Derive output name: <gene>_<leadKey>_seq_vs_OID_FIXEDX.pdf
+  bd   <- str_match(path_file(L), rx)
+  gene <- bd[,3]; leadKey <- bd[,4]
+  out_file <- file.path(out_dir, paste0(gene, "_", leadKey, "_seq_vs_OID_FIXEDX.pdf"))
+
+  img <- combine_two_pdfs(L, R, dpi = 300)
+  image_write(img, path = out_file, format = "pdf")
+  message("Wrote: ", out_file)
+})
+
+```
+

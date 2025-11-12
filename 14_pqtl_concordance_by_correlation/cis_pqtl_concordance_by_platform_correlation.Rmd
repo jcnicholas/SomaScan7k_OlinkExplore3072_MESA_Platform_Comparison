@@ -1,0 +1,336 @@
+---
+title: "protein_genetic_signal_concordance_by_correlation"
+output: html_document
+date: "2025-07-14"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat_cis<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_per_probe_cispqtl_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_probe.txt')
+```
+```{r}
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+# 1. Bin correlation into ranges
+dat_cis <- dat_cis %>%
+  mutate(cor_bin = cut(
+    correlation,
+    breaks = seq(-1, 1, by = 0.2),
+    include.lowest = TRUE
+  ))
+
+
+# 3. Create a new category label for each row
+dat_cis <- dat_cis %>%
+  mutate(
+    cispQTL_category = case_when(
+      SeqID_has_platform_concordant_cispQTL & OlinkID_has_platform_concordant_cispQTL ~ "Concordant",
+      SeqID_has_platform_discordant_cispQTL & OlinkID_has_platform_discordant_cispQTL ~ "Discordant",
+      SeqID_has_cispQTL & !OlinkID_has_cispQTL ~ "Soma-specific",
+      OlinkID_has_cispQTL & !SeqID_has_cispQTL ~ "Olink-specific",
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  filter(!is.na(cispQTL_category))
+
+
+# 4. Count per bin per category
+plot_data <- dat_cis %>%
+  group_by(cor_bin, cispQTL_category) %>%
+  tally() %>%
+  ungroup()
+
+
+# Drop unused correlation bins
+plot_data$cor_bin <- droplevels(plot_data$cor_bin)
+
+# 1. Add facet group, keeping only Concordant (not Discordant)
+plot_data <- plot_data %>%
+  filter(cispQTL_category != "Discordant") %>%   # <-- removes Discordant
+  mutate(facet_group = case_when(
+    cispQTL_category == "Concordant" ~ "Shared cis-pQTLs",
+    cispQTL_category == "Soma-specific" ~ "Soma-specific",
+    cispQTL_category == "Olink-specific" ~ "Olink-specific"
+  ))
+
+# 2. Ensure all combinations are present (fill 0s)
+plot_data <- plot_data %>%
+  complete(
+    cor_bin = levels(plot_data$cor_bin),  # <-- key change
+    cispQTL_category,
+    fill = list(n = 0)
+  ) %>%
+  mutate(facet_group = case_when(
+    cispQTL_category %in% c("Concordant", "Discordant") ~ "Shared cis-pQTLs",
+    cispQTL_category == "Soma-specific" ~ "Soma-specific",
+    cispQTL_category == "Olink-specific" ~ "Olink-specific"
+  ))
+
+plot_data$facet_group <- factor(
+  plot_data$facet_group,
+  levels = c("Shared cis-pQTLs", "Soma-specific", "Olink-specific")  # desired order
+)
+
+# 4. Plot with fixed y-axis
+ggplot(plot_data, aes(x = cor_bin, y = n, fill = cispQTL_category)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +
+  facet_wrap(~ facet_group, scales = "fixed", ncol = 1) +
+  scale_fill_manual(values = c(
+    "Concordant" = "forestgreen",
+    "Discordant" = "firebrick",
+    "Soma-specific" = "salmon",
+    "Olink-specific" = "lightblue"
+  )) +
+  labs(
+    x = "Correlation Bin",
+    y = "Number of Proteins",
+    title = "cis-pQTL Categories by Correlation Bin"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    strip.text = element_text(size = 12),
+    legend.position = "right"
+  )
+
+```
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Filter for Discordant only
+plot_data_discordant <- dat_cis %>%
+  filter(cispQTL_category == "Discordant") %>%
+  mutate(
+    cor_bin = droplevels(factor(cor_bin)),  # ensure cor_bin is a factor
+    facet_group = "Discordant cis-pQTLs"
+  ) %>%
+  group_by(cor_bin, cispQTL_category, facet_group) %>%
+  tally(name = "n") %>%
+  ungroup()
+
+# Ensure all correlation bins are present for consistent x-axis
+plot_data_discordant <- plot_data_discordant %>%
+  complete(
+    cor_bin = levels(dat_cis$cor_bin),  # use bin levels from dat_cis, not plot_data
+    cispQTL_category = "Discordant",
+    facet_group = "Discordant cis-pQTLs",
+    fill = list(n = 0)
+  )
+
+# Make the plot
+ggplot(plot_data_discordant, aes(x = cor_bin, y = n, fill = cispQTL_category)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~ facet_group, scales = "fixed") +
+  scale_fill_manual(values = c("Discordant" = "firebrick")) +
+  labs(
+    x = "Correlation Bin",
+    y = "Number of Proteins",
+    title = "Discordant cis-pQTLs by Correlation Bin"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    strip.text = element_text(size = 12),
+    legend.position = "none"
+  )
+
+```
+
+
+
+
+```{r}
+ggplot(plot_data, aes(x = cor_bin, y = n, fill = cispQTL_category)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~ cispQTL_category, scales = "free_y") +
+  labs(
+    x = "Correlation Bin",
+    y = "Number of Proteins",
+    title = "cis-pQTL Categories by Correlation Bin"
+  ) +
+  scale_fill_manual(values = c(
+    "Concordant" = "forestgreen",
+    "Discordant" = "firebrick",
+    "Soma-specific" = "steelblue",
+    "Olink-specific" = "orange"
+  )) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    legend.position = "none"
+  )
+
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+# Step 1: Bin correlation
+dat_cis <- dat_cis %>%
+  mutate(cor_bin = cut(
+    correlation,
+    breaks = seq(-1, 1, by = 0.2),
+    include.lowest = TRUE
+  )) %>%
+  mutate(cor_bin = droplevels(cor_bin))  # trim empty bins
+
+# Step 2: Define cis-pQTL category
+dat_cis <- dat_cis %>%
+  mutate(
+    cispQTL_category = case_when(
+      SeqID_has_platform_concordant_cispQTL & OlinkID_has_platform_concordant_cispQTL ~ "Concordant",
+      SeqID_has_platform_discordant_cispQTL & OlinkID_has_platform_discordant_cispQTL ~ "Discordant",
+      SeqID_has_cispQTL & !OlinkID_has_cispQTL ~ "Soma-specific",
+      OlinkID_has_cispQTL & !SeqID_has_cispQTL ~ "Olink-specific",
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  filter(!is.na(cispQTL_category))
+
+# Step 3: Add VEP-PAV flag per category
+dat_cis <- dat_cis %>%
+  mutate(
+    has_vep_pav = case_when(
+      cispQTL_category == "Concordant" ~ SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene | OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene,
+      cispQTL_category == "Soma-specific" ~ SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene,
+      cispQTL_category == "Olink-specific" ~ OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene,
+      TRUE ~ FALSE
+    )
+  )
+
+# Step 4: Count by bin, category, VEP-PAV status
+plot_data <- dat_cis %>%
+  group_by(cor_bin, cispQTL_category, has_vep_pav) %>%
+  tally(name = "n") %>%
+  ungroup()
+
+# Step 5: Add facet group and fill missing combinations
+plot_data <- plot_data %>%
+  mutate(facet_group = case_when(
+    cispQTL_category == "Concordant" ~ "Shared cis-pQTLs",
+    cispQTL_category == "Soma-specific" ~ "Soma-specific",
+    cispQTL_category == "Olink-specific" ~ "Olink-specific"
+  ))
+
+plot_data$facet_group <- factor(
+  plot_data$facet_group,
+  levels = c("Shared cis-pQTLs", "Soma-specific", "Olink-specific")
+)
+
+# Fill missing combinations
+plot_data <- plot_data %>%
+  complete(
+    cor_bin,
+    cispQTL_category,
+    has_vep_pav = c(TRUE, FALSE),
+    facet_group,
+    fill = list(n = 0)
+  )
+
+# Filter out NA facet group
+plot_data <- plot_data %>%
+  filter(!is.na(facet_group))
+
+plot_data <- plot_data %>%
+  mutate(cat_pav_combo = case_when(
+    cispQTL_category == "Concordant" & has_vep_pav ~ "Concordant + PAV",
+    cispQTL_category == "Concordant" & !has_vep_pav ~ "Concordant - PAV",
+    cispQTL_category == "Soma-specific" & has_vep_pav ~ "Soma-specific + PAV",
+    cispQTL_category == "Soma-specific" & !has_vep_pav ~ "Soma-specific - PAV",
+    cispQTL_category == "Olink-specific" & has_vep_pav ~ "Olink-specific + PAV",
+    cispQTL_category == "Olink-specific" & !has_vep_pav ~ "Olink-specific - PAV"
+  ))
+
+cat_colors <- c(
+  "Concordant + PAV" = "#006400",        # dark green
+  "Concordant - PAV" = "#90EE90",        # light green
+  "Soma-specific + PAV" = "#CC4E5C",     # dark salmon
+  "Soma-specific - PAV" = "#F4A7A7",     # light salmon
+  "Olink-specific + PAV" = "#4682B4",    # steel blue
+  "Olink-specific - PAV" = "#ADD8E6"     # light blue
+)
+
+
+ggplot(plot_data, aes(x = cor_bin, y = n, fill = cat_pav_combo)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~ facet_group, scales = "fixed", ncol = 1) +
+  scale_fill_manual(values = cat_colors, name = "cis-pQTL + VEP-PAV Status") +
+  labs(
+    x = "Correlation Bin",
+    y = "Number of Proteins",
+    title = "cis-pQTL Categories by Correlation Bin and VEP-PAV Association"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    strip.text = element_text(size = 12),
+    legend.position = "right"
+  )
+
+
+```
+```{r}
+plot_data_discordant <- dat_cis %>%
+  filter(cispQTL_category == "Discordant") %>%
+  mutate(
+    facet_group = "Discordant cis-pQTLs",
+    pav_status = ifelse(
+      SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene |
+      OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene,
+      "Discordant + PAV", "Discordant - PAV"
+    )
+  )
+
+plot_data_discordant <- plot_data_discordant %>%
+  group_by(cor_bin, pav_status, facet_group) %>%
+  tally(name = "n") %>%
+  ungroup()
+
+plot_data_discordant$cor_bin <- droplevels(factor(
+  plot_data_discordant$cor_bin,
+  levels = levels(dat_cis$cor_bin)
+))
+
+plot_data_discordant <- plot_data_discordant %>%
+  complete(
+    cor_bin = levels(dat_cis$cor_bin),
+    pav_status = c("Discordant + PAV", "Discordant - PAV"),
+    facet_group,
+    fill = list(n = 0)
+  )
+
+discordant_colors <- c(
+  "Discordant + PAV" = "#8B0000",  # dark red
+  "Discordant - PAV" = "#F08080"   # light coral
+)
+
+ggplot(plot_data_discordant, aes(x = cor_bin, y = n, fill = pav_status)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~ facet_group, scales = "fixed") +
+  scale_fill_manual(values = discordant_colors, name = "Discordant VEP-PAV Status") +
+  labs(
+    x = "Correlation Bin",
+    y = "Number of Proteins",
+    title = "Discordant cis-pQTLs by Correlation Bin and VEP-PAV Association"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    strip.text = element_text(size = 12),
+    legend.position = "right"
+  )
+
+```
+

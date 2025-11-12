@@ -1,0 +1,93 @@
+---
+title: "make_integrated_protein_key_all_probes"
+author: "J Nicholas"
+date: "2024-10-31"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/summary_tables_for_manuscript/all_probes"
+
+# All correlation results
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/paper_tables/mesa_soma7k_olink3k_correlation_ANML_and_nonANML_with_ancestry_and_prior_studies_ST1.txt')
+  
+# Cis-pQTL summary per protein for all probes
+cis_summary<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_probe.txt')
+
+trans_summary<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/05_transpqtl_summary/all_probes/mesa_soma7k_olink3k_transpqtl_summary_per_probe_pair_ALLprobes.txt')
+
+lod<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/FIXED_VALUES_SEPT_2024/mesa_soma7k_olink3k_all_probes_LOD_analysis_summary.txt')
+
+hpa<-read.delim('/proj/raffieldlab/users/jnichol/database_downloads/hpa/handmade_key_from_hpa_data_location_determined_using_eldjarn_methods/protein_locations_hpa_+_eldjarn_methods.txt')
+
+corr1<-corr%>%select(-N_AFR, -N_EUR, -N_AMR, -N_EAS)%>%
+  select(UniProt:p_value_Q_non_SMP)
+
+corr2<-corr%>%select(-N_AFR, -N_EUR, -N_AMR, -N_EAS)%>%
+  select(SeqId, OlinkID, contains("deCODE"), contains("Fenland"), contains("JHS"), contains("ARIC"))
+
+cis_summary<-cis_summary%>%select(SeqId, OlinkID, starts_with("SeqID_"), starts_with("OlinkID"), starts_with("UniProt"))
+trans_summary<-trans_summary%>%select(SeqId, OlinkID, starts_with("SeqID_"), starts_with("OlinkID"), starts_with("UniProt"))
+
+key<-left_join(corr1, cis_summary)
+key<-left_join(key, trans_summary)
+key<-left_join(key, corr2)
+
+key<-key%>%select(UniProt:Cross_Ancestry_Heterogeneity_pBonferroni_SMP, contains("UniProt"), everything())
+
+key<-key%>%mutate(Cross_Ancestry_Heterogeneity_p0.05_non_SMP=ifelse(Cross_Ancestry_Heterogeneity_p0.05_non_SMP=="Y", TRUE, FALSE), 
+             Cross_Ancestry_Heterogeneity_pBonferroni_non_SMP=ifelse(Cross_Ancestry_Heterogeneity_pBonferroni_non_SMP=="Y", TRUE, FALSE), 
+             Cross_Ancestry_Heterogeneity_p0.05_SMP=ifelse(Cross_Ancestry_Heterogeneity_p0.05_SMP=="Y", TRUE, FALSE), 
+             Cross_Ancestry_Heterogeneity_pBonferroni_SMP=ifelse(Cross_Ancestry_Heterogeneity_pBonferroni_SMP=="Y", TRUE, FALSE))%>%
+  mutate(Probe_Pair_Reported_in_Main_Analysis = ifelse(pair_rank==1, TRUE, FALSE))%>%
+  select(UniProt:pair_rank, Probe_Pair_Reported_in_Main_Analysis, everything())
+
+lod<-lod%>%select(SeqId_Soma, OlinkID, Percent_Above_LOD_soma, Percent_Above_LOD_olink)
+
+key<-left_join(key, lod, by=c("SeqId"="SeqId_Soma", "OlinkID"))
+
+hpa<-hpa%>%select(Uniprot, Location, Protein.class, Secretome.location)%>%
+  rename("Location.HPA"="Location",
+         "Protein.class.HPA"="Protein.class", 
+         "Secretome.location.HPA"="Secretome.location")
+
+# Prioritization logic
+hpa_filtered <- hpa %>%
+  mutate(
+    Location.Priority = case_when(
+      Location.HPA == "Membrane" ~ 1,
+      Location.HPA == "Intracellular" ~ 2,
+      Location.HPA == "Secreted" ~ 3,
+      TRUE ~ 4
+    )
+  ) %>%
+  group_by(Uniprot) %>%
+  filter(Location.Priority == min(Location.Priority)) %>%
+  ungroup() %>%
+  select(-Location.Priority)
+
+hpa_filtered<-hpa_filtered%>%distinct(Uniprot, .keep_all = T)
+```
+
+
+```{r}
+key<-left_join(key, hpa_filtered, by=c("UniProt"="Uniprot"))
+
+key<-key%>%select(UniProt:Cross_Ancestry_Heterogeneity_pBonferroni_SMP, Location.HPA:Secretome.location.HPA, 
+             Percent_Above_LOD_soma, Percent_Above_LOD_olink, everything())
+
+write.table(key, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_key_per_probe_ALL_PROBES.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

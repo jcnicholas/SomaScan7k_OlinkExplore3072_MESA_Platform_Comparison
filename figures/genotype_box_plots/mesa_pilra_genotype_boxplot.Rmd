@@ -1,0 +1,176 @@
+---
+title: "mesa_pilra_genotype_boxplot"
+author: "J Nicholas"
+date: "2024-05-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(ggplot2)
+```
+
+```{r}
+# Read in extracted genotype information for pilra variant
+snp<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_discordant/7.100374211.A.G.raw', sep=" ")
+
+# Read in inverse normal transformed somascan data
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/formatted_input_data/mesa_soma7k_invn_with_covar.txt')
+
+# Read in inverse normal transformed olink data
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/formatted_input_data/mesa_olink3k_invn_with_covar.txt')
+```
+
+
+```{r}
+# Define an output directory for results
+output_directory<-"/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/genotype_box_plots/pilra"
+
+# Specify protein of interest
+protein="PILRA"
+
+# Specify seqID of interest
+seqID="seq.10816.150"
+  
+# Specify OID of interest
+OID="OID21129"
+
+# Specify SNP of interest (with X in front bc that's how R reads numeric cols in )
+snpID="X7_100374211_A_G"
+
+# Make combined proteomics dataframe
+prot<-merge(soma, olink, by="sidno")
+
+soma_output_prefix<-paste0(output_directory, "/mesa", protein, "_soma_", seqID, "genotype_boxplot")
+olink_output_prefix<-paste0(output_directory, "/mesa", protein, "_olink_", OID, "genotype_boxplot")
+
+# Read in ID key to match sidno to NWDID 
+ids<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT1889.txt')
+
+
+# Merge Ids into proteomics dataframe
+prot<-merge(ids, prot, by="sidno")
+
+prot<-prot%>%distinct(SAMPLE_ID, .keep_all=T) 
+
+# Merge snp information into proteomics dataframe
+prot<-merge(prot,snp,by.x="SAMPLE_ID", by.y="IID") #1923
+
+# Filter down to columns with PILRA data
+pilra<-prot%>%select(SAMPLE_ID, X7_100374211_A_G_A, seq.10816.150, seq.6402.8, OID21129)
+```
+
+
+
+```{r}
+#### PILRA -- SOMASCAN seq.10816.150 -- RED BOXPLOT ####
+
+png(paste0(soma_output_prefix, "unadjusted.png"), width = 600, height = 400)
+
+# Create the box plot
+ggplot(pilra, aes(x = factor(X7_100374211_A_G_A, levels = c("2", "1", "0")), y = seq.10816.150)) +
+  geom_boxplot(fill="salmon", color="black", alpha=0.7) + # Customize box appearance
+  labs(x = "Genotype", y = "Protein Measurements") + # Updated x-axis title and removed title
+  scale_x_discrete(labels = c("A/A", "G/A", "G/G")) + # Updated x-axis labels
+  ggtitle("SomaScan") + # Added plot title
+  theme_minimal() +  # White background, no grid line
+  theme(
+    axis.text = element_text(size = 28, family = "Arial", color = "black"),  # Increase text size on axes
+    axis.title = element_text(size = 28, color = "black"),  # Increase font size for axis titles
+    axis.line = element_line(color = "black"), 
+    panel.grid.major = element_blank(), 
+    panel.grid.minor = element_blank(),  # Keep axis lines
+    plot.title = element_text(size = 40, color = "black", face = "bold")  # Adjust title font size and color
+  )
+
+dev.off()
+
+
+```
+
+```{r}
+#### PILRA -- SOMASCAN seq.10816.150 -- RED BOXPLOT ####
+
+pdf(paste0(soma_output_prefix, "unadjusted.pdf"),
+    width = 3, height = 2, useDingbats = FALSE)
+
+ggplot(pilra, aes(x = factor(X7_100374211_A_G_A,
+                             levels = c("2", "1", "0")),
+                  y = seq.10816.150)) +
+  geom_boxplot(fill = "salmon", color = "black", alpha = 0.7) +
+  labs(x = "Genotype", y = "Protein Measurements") +
+  scale_x_discrete(labels = c("A/A", "G/A", "G/G")) +
+  ggtitle("SomaScan") +
+  theme_minimal(base_size = 8) +
+  theme(
+    axis.text  = element_text(size = 8, family = "sans", color = "black"),
+    axis.title = element_text(size = 9, family = "sans", color = "black"),
+    plot.title = element_text(size = 10, family = "sans",
+                              color = "black", face = "bold"),
+    axis.line = element_line(color = "black"),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+dev.off() 
+
+```
+
+
+```{r}
+#### PILRA - OLINK ####
+# Load necessary library
+library(ggplot2)
+
+png(paste0(olink_output_prefix, ".png"), width = 600, height = 400)
+
+# Create the box plot
+ggplot(pilra, aes(x = factor(X7_100374211_A_G_A, levels = c("2", "1", "0")), y = OID21129)) +
+  geom_boxplot(fill="lightblue", color="black", alpha=0.7) + # Customize box appearance
+  labs(x = "Genotype", y = "Protein Measurements") + # Updated x-axis title
+  scale_x_discrete(labels = c("A/A", "G/A", "G/G")) + # Updated x-axis labels
+  ggtitle("Olink") + # Added plot title
+  theme_minimal() +  # White background, no grid line
+  theme(
+    axis.text = element_text(size = 28, family = "Arial", color = "black"),  # Increase text size on axes
+    axis.title = element_text(size = 28, color = "black"),  # Increase font size for axis titles
+    axis.line = element_line(color = "black"), 
+    panel.grid.major = element_blank(), 
+    panel.grid.minor = element_blank(),  # Keep axis lines
+    plot.title = element_text(size = 40, color = "black", face = "bold")  # Adjust title font size and color
+  )
+
+dev.off()
+
+
+```
+
+```{r}
+#### PILRA - OLINK ####
+pdf(paste0(olink_output_prefix, "unadjusted.pdf"),
+    width = 3, height = 2, useDingbats = FALSE)
+
+ggplot(pilra, aes(x = factor(X7_100374211_A_G_A,
+                             levels = c("2", "1", "0")),
+                  y = OID21129)) +
+  geom_boxplot(fill = "lightblue", color = "black", alpha = 0.7) +
+  labs(x = "Genotype", y = "Protein Measurements") +
+  scale_x_discrete(labels = c("A/A", "G/A", "G/G")) +
+  ggtitle("Olink") +
+  theme_minimal(base_size = 8) +
+  theme(
+    axis.text  = element_text(size = 8, family = "sans", color = "black"),
+    axis.title = element_text(size = 9, family = "sans", color = "black"),
+    plot.title = element_text(size = 10, family = "sans",
+                              color = "black", face = "bold"),
+    axis.line = element_line(color = "black"),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+dev.off() 
+```
+
+

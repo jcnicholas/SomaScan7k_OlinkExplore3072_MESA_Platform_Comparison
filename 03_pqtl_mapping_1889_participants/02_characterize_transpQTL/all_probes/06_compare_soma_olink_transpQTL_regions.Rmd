@@ -1,0 +1,229 @@
+---
+title: "NEW_compare_soma_olink_transpQTL_regions"
+author: "J Nicholas"
+date: "2024-09-26"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+This script takes as input 
+- Olink credible sets mapped to regions (one row per CS -- variant ID is the lead variant for platform's CS) 
+          /proj/raffieldlab/users/jnichol/proteomics/scripts_for_manuscript1/03_pqtl_mapping/02b_characterize_transpQTL/all_probes/05_characterize_olink_transpQTL_regions.Rmd
+- SomaScan credible sets mapped to regions (one row per CS  -- variant ID is the lead variant for platform's CS) 
+          /proj/raffieldlab/users/jnichol/proteomics/scripts_for_manuscript1/03_pqtl_mapping/02b_characterize_transpQTL/all_probes/05_characterize_soma_transpQTL_regions.Rmd
+
+
+```{r}
+### READ IN REGIONS FOR EACH PLATFORM -- one row per credible set -- each CS mapped to a region, coordinates included 
+
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/all_probes/mesa_olink3k_transpqtl_regions_annotated.txt')
+
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/all_probes/mesa_soma7k_transpqtl_regions_annotated.txt')
+```
+
+```{r}
+# Make a dataframe of somascan and olink trans-pQTL regions that overlap -- one row per credible set  
+overlapping<-full_join(soma, olink, by = c("chromosome"), suffix = c("_soma", "_olink")) %>%
+  filter((region_start_soma <= region_end_olink) & 
+         (region_end_soma >= region_start_olink))%>%
+  mutate(overlapping_transpqtl_region=TRUE) 
+
+# Make a key with one row per overlapping region pair 
+overlapping_transpqtl_regions<-overlapping%>%distinct(region_id_soma, region_id_olink, .keep_all = T)%>%
+  dplyr::select(region_id_soma, region_id_olink, 
+         chromosome,
+         region_start_soma, region_end_soma,
+         region_start_olink, region_end_olink,
+         n_trans_associations_per_region_soma, n_trans_associations_per_region_olink,
+         trans_associations_per_region_soma, trans_associations_per_region_olink,
+         pleiotropic_region_soma, pleiotropic_region_olink,
+         most_significant_transpqtl_cs_per_region_soma, most_significant_transpqtl_cs_per_region_olink,
+         region_contains_cis_association_soma, region_contains_cis_association_olink,
+         n_cis_associations_per_region_soma, n_cis_associations_per_region_olink,
+         cis_associations_per_region_soma, cis_associations_per_region_olink,
+         overlapping_transpqtl_region) 
+```
+
+
+```{r}
+# Make a key with one row per SomaScan specific trans-pQTL region 
+nonoverlapping_transpqtl_regions_soma <- soma %>%
+  filter(!region_id %in% overlapping$region_id_soma) %>%
+  rename_with(~ paste0(., "_soma")) %>% # Add _soma suffix to existing columns
+  mutate(overlapping_transpqtl_region = "SOMA_ONLY")%>%
+  rename(chromosome=chromosome_soma)%>%
+  rename(SeqId_Soma=SeqId_Soma_soma)%>%
+  distinct(region_id_soma, .keep_all = T)%>%
+  dplyr::select(region_id_soma, 
+         chromosome,
+         region_start_soma, region_end_soma,
+         n_trans_associations_per_region_soma,
+         trans_associations_per_region_soma,
+         pleiotropic_region_soma,
+         most_significant_transpqtl_cs_per_region_soma,
+         region_contains_cis_association_soma,
+         n_cis_associations_per_region_soma,
+         cis_associations_per_region_soma, 
+         overlapping_transpqtl_region) 
+```
+
+
+```{r}
+# Make a key with one row per Olink specific trans-pQTL region 
+nonoverlapping_transpqtl_regions_olink<-olink%>%
+  filter(!region_id%in%overlapping$region_id_olink)%>%
+  rename_with(~ paste0(., "_olink")) %>% # Add suffix to existing columns
+  mutate(overlapping_transpqtl_region="OLINK_ONLY")%>%
+  rename(chromosome=chromosome_olink)%>%
+  rename(OlinkID=OlinkID_olink)%>%
+  distinct(region_id_olink, .keep_all = T)%>%
+  dplyr::select(region_id_olink, 
+         chromosome,
+         region_start_olink, region_end_olink,
+         n_trans_associations_per_region_olink,
+         trans_associations_per_region_olink,
+         pleiotropic_region_olink,
+         most_significant_transpqtl_cs_per_region_olink,
+         region_contains_cis_association_olink,
+         n_cis_associations_per_region_olink,
+         cis_associations_per_region_olink, 
+         overlapping_transpqtl_region)
+
+nonoverlapping_transpqtl_regions_olink%>%distinct(region_id_olink) 
+```
+
+
+```{r}
+### COMBINE OVERLAPPING AND PLATFORM SPECIFIC TRANS-pQTL REGIONS 
+### RESULTING DATAFRAME WILL HAVE ONE ROW PER REGION  
+
+# Ensure both dataframes have the same columns for rbind
+# Create a list of all column names
+all_columns <- union(names(nonoverlapping_transpqtl_regions_soma), names(nonoverlapping_transpqtl_regions_olink))
+
+# Add missing columns in each dataframe with NA values
+nonoverlapping_transpqtl_regions_soma[setdiff(all_columns, names(nonoverlapping_transpqtl_regions_soma))] <- NA
+nonoverlapping_transpqtl_regions_olink[setdiff(all_columns, names(nonoverlapping_transpqtl_regions_olink))] <- NA
+
+# Combine the dataframes
+nonoverlapping_transpqtl_regions <- rbind(nonoverlapping_transpqtl_regions_soma, nonoverlapping_transpqtl_regions_olink)
+
+all_regions<-rbind(overlapping_transpqtl_regions, nonoverlapping_transpqtl_regions)
+
+# Make a column to denote which regions contain a trans-pQTL for same protein on both platforms
+all_regions <- all_regions %>%
+  group_by(region_id_soma, region_id_olink) %>%
+  mutate(any_platform_shared_trans_association = ifelse(
+    !is.na(trans_associations_per_region_olink) & !is.na(trans_associations_per_region_soma) & 
+    any(strsplit(trans_associations_per_region_olink, ",")[[1]] %in% 
+        strsplit(trans_associations_per_region_soma, ",")[[1]]),
+    TRUE, 
+    FALSE
+  )) %>%
+  ungroup()
+
+all_regions <- all_regions %>%
+  group_by(region_id_soma, region_id_olink) %>%
+  mutate(any_platform_shared_cis_association = ifelse(
+    !is.na(cis_associations_per_region_soma) & !is.na(cis_associations_per_region_olink) & 
+    any(strsplit(cis_associations_per_region_soma, ",")[[1]] %in% 
+        strsplit(cis_associations_per_region_olink, ",")[[1]]),
+    TRUE, 
+    FALSE
+  )) %>%
+  ungroup()
+```
+
+```{r}
+### NEXT need to make a key that integrates all credible set IDs and denotes which regions they fall into 
+
+# "overlapping" still contains all credible set IDs that map to overlapping regions 
+
+# Make dataframe that contains all credible set IDs that map to SomaScan specific trans-pQTL regions
+nonoverlapping_soma <- soma %>%
+  filter(!region_id %in% overlapping$region_id_soma) %>%
+  rename_with(~ paste0(., "_soma")) %>% # Add _soma suffix to existing columns
+  mutate(overlapping_transpqtl_region = "SOMA_ONLY")%>%
+  rename(chromosome=chromosome_soma)%>%
+  rename(SeqId_Soma=SeqId_Soma_soma)
+
+# Make dataframe that contains all credible set IDs that map to Olink specific trans-pQTL regions
+nonoverlapping_olink<-olink%>%
+  filter(!region_id%in%overlapping$region_id_olink)%>%
+  rename_with(~ paste0(., "_olink")) %>% # Add suffix to existing columns
+  mutate(overlapping_transpqtl_region="OLINK_ONLY")%>%
+  rename(chromosome=chromosome_olink)%>%
+  rename(OlinkID=OlinkID_olink)
+```
+
+
+```{r}
+# Ensure both dataframes have the same columns for rbind
+# Create a list of all column names
+all_columns <- union(names(nonoverlapping_soma), names(nonoverlapping_olink))
+
+# Add missing columns in each dataframe with NA values
+nonoverlapping_soma[setdiff(all_columns, names(nonoverlapping_soma))] <- NA
+nonoverlapping_olink[setdiff(all_columns, names(nonoverlapping_olink))] <- NA
+
+# Combine the dataframes
+nonoverlapping <- rbind(nonoverlapping_soma, nonoverlapping_olink)
+
+
+all_regions_full<-rbind(overlapping, nonoverlapping)
+```
+all_regions_full <- all_regions_full %>%
+  group_by(region_id_soma, region_id_olink) %>%
+  mutate(any_platform_shared_trans_association = ifelse(
+    !is.na(trans_associations_per_region_olink) & !is.na(trans_associations_per_region_soma) & 
+    any(strsplit(trans_associations_per_region_olink, ",")[[1]] %in% 
+        strsplit(trans_associations_per_region_soma, ",")[[1]]),
+    TRUE, 
+    FALSE
+  )) %>%
+  ungroup()
+
+```{r}
+# Make a column to denote which regions contain a trans-pQTL for same protein on both platforms
+all_regions_full <- all_regions_full %>%
+  group_by(region_id_soma, region_id_olink) %>%
+  mutate(any_platform_shared_trans_association = ifelse(
+    !is.na(trans_associations_per_region_olink) & !is.na(trans_associations_per_region_soma) & 
+    any(trimws(unlist(strsplit(trans_associations_per_region_olink, ","))) %in% 
+        trimws(unlist(strsplit(trans_associations_per_region_soma, ",")))),
+    TRUE, 
+    FALSE
+  )) %>%
+  ungroup()
+
+
+all_regions_full <- all_regions_full %>%
+  group_by(region_id_soma, region_id_olink) %>%
+  mutate(any_platform_shared_cis_association = ifelse(
+    !is.na(cis_associations_per_region_soma) & !is.na(cis_associations_per_region_olink) & 
+    any(trimws(unlist(strsplit(cis_associations_per_region_soma, ","))) %in% 
+        trimws(unlist(strsplit(cis_associations_per_region_olink, ",")))),
+    TRUE, 
+    FALSE
+  )) %>%
+  ungroup()
+```
+
+
+
+
+```{r}
+write.table(all_regions_full, 
+             '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/all_probes/mesa_soma7k_olink3k_transpqtl_1e-11_ALL_PROBES_per_uniprot_REGIONS_annotated_per_snp.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

@@ -1,0 +1,128 @@
+---
+title: "generate_protein_measure_residuals"
+author: "J Nicholas"
+date: "2024-04-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+This script residualizes all protein measures in the input dataframe. 
+Requires as inputs: 
+- INVN data for your participants
+- A covariates file formatted for trans functionality of tensorQTL 
+- Specify in the covariates vector the covariates you want to adjust for when residualizing
+
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# Read in MESA visit 1 Olink3k inverse normalized data 
+dat<-read.delim(paste0(out_dir, "/MESA_olink3k_exam1_INVN.txt"))
+
+# Read in exam 1 olink covariates
+covar<-read.delim(paste0(out_dir, "/mesa_olink3k_exam1_tensorqtl_covariates_for_trans_tensorqtl.txt"))
+
+# Specify the covariates to adjust for when residualizing
+covariates <- c("age1c","sex","site_3", "site_4", "site_5", 
+                "site_6", "site_7", "site_8",
+                "TOPMED_PC1",  "TOPMED_PC2",  "TOPMED_PC3",  "TOPMED_PC4",  "TOPMED_PC5", 
+                "TOPMED_PC6",  "TOPMED_PC7",  "TOPMED_PC8",  "TOPMED_PC9",  "TOPMED_PC10")
+
+
+dat<-dat%>%select(NWDID,starts_with("OID"))
+
+dat<-merge(covar, dat, by="NWDID")
+
+##################################
+# RESIDUALIZE PROTEOMIC MEASURES #
+##################################
+
+# Function to residualize columns
+residualize_columns <- function(data, traits, covariates) {
+  
+  # Convert traits and covariates to a character vector
+  traits <- as.character(traits)
+  covariates <- as.character(covariates)
+  
+  # Iterate over each trait
+  for (trait in traits) {
+    # Create a new column name for the residualized trait
+    residualized_trait <- paste0(trait, "_residualized")
+    
+    # Create a formula for linear regression
+    formula <- paste(trait, "~", paste(covariates, collapse = " + "))
+    
+    # Perform linear regression
+    model <- lm(formula, data = data)
+    
+    # Extract the residuals
+    residuals <- resid(model)
+    
+    # Add the residualized trait as a new column in the data frame
+    data[residualized_trait] <- residuals
+  }
+  
+  # Return the updated data frame
+  return(data)
+}
+
+# Specify the trait names
+traits <- grep("^OID", colnames(dat), value = TRUE)
+
+# Residualize the columns by applying the function "residualize_columns" written above
+residualized_data <- residualize_columns(dat, traits, covariates)
+
+
+######################################
+# SLIM DATAFRAME DOWN #
+#######################################
+
+# Make a vector of residualized trait names
+residualized_traits<-paste0(traits, "_residualized")
+
+# Generate a dataframe containing only the the residualized data and ids
+residualized_data_only<-residualized_data%>%select(NWDID,residualized_traits) 
+
+######################################
+# INVERSE NORMAL TRANSFORM RESIDUALS #
+#######################################
+
+# Write in the inverse normalize function - INVN 
+INVN <- function(x){
+ return(qnorm((rank(x,na.last="keep")-0.5)/sum(!is.na(x))))
+}
+
+# Apply inverse normalize function to standardized traits across batches
+for (trait in residualized_traits){
+  residualized_data_only[[paste0(trait,"_INVN")]]<-INVN(residualized_data_only[[paste0(trait)]])
+}
+
+# Slim down data to only the inverse normal transformed residuals and corresponding IDs  
+residualized_INVN_traits<-paste0(traits, "_residualized_INVN")
+
+residualized_INVN_data<-residualized_data_only%>%select(NWDID,all_of(residualized_INVN_traits))
+
+##########################
+# FORMAT DATA FOR OUTPUT #
+##########################
+
+#clean up column names so no _residualized_INVN suffix
+colnames(residualized_INVN_data) = gsub("_residualized_INVN", "", colnames(residualized_INVN_data))
+
+##########################
+# WRITE DATA TO TABLE #
+##########################
+
+write.table(residualized_INVN_data, 
+              file = paste0(out_dir, '/mesa_olink3k_invn_protein_residuals.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

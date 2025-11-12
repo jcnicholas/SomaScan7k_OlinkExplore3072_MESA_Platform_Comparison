@@ -1,0 +1,90 @@
+---
+title: "generate_participant_lists_03182024"
+author: "J Nicholas"
+date: "2024-03-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+#### EXAM 1 ####
+# Read in Soma Data
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/mesa_somascan7k_EXAM1_SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_IDmatched_10302023.txt')
+soma<-soma%>%select('sidno') 
+length(unique(soma$sidno))
+
+# Read in Olink Data 
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/olink3k/corrected_march2024/mesa_olink3k_exam1_n2139_mar2024_data_untransformed_formatted_07102024.txt') 
+olink<-olink%>%select('sidno') 
+length(unique(olink$sidno)) 
+
+# Read in covariates
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+covar<-covar%>%select(sidno, dbGaP_Subject_ID) 
+length(unique(covar$sidno)) 
+
+# Read in participant IDs with WGS
+wgs<-read.delim('/proj/yunligrp/dbGAP_topmed/longleaf/dbGaP-12526/87084/topmed-dcc/exchange/phs000964_TOPMed_WGS_JHS/Combined_Study_Data/Genotypes/freeze.10b/sample_annotation/freeze.10.draft.sample.mapping.2021dec20.tab')
+wgs<-subset(wgs, STUDY=='MESA')
+
+#wgs<-wgs%>%select(SAMPLE_ID, SUBJECT_ID) 
+
+# Get participants with proteomic measures on both platforms
+prot<-merge(soma, olink, by="sidno") 
+length(unique(prot$sidno)) 
+
+# Remove the 7 participants with SomaScan flagged samples
+ 
+
+# Get participants with proteomic measures on both platforms AND covariates 
+prot1<-merge(prot, covar, by="sidno") 
+
+# Get participants with proteomic measures on both platforms, covariates, AND WGS / NWDIDs
+prot_wgs<-merge(prot1, wgs, by.x="sidno", by.y="SUBJECT_ID") 
+
+ # 3 subject ID numbers map to 2 NWDIDs (SAMPLE_ID) in prot_wgs
+
+# Subset duplicate samples
+duplicate_samples<-prot_wgs[prot_wgs$sidno %in% names(which(table(prot_wgs$sidno) > 1)), ]
+
+# Remove duplicate samples from original prot_wgs dataframe
+prot_wgs<-prot_wgs%>%filter(!sidno%in%duplicate_samples$sidno) 
+
+# Filter duplicate samples down to phase 2 sample only
+duplicate_samples<-duplicate_samples%>%filter(PHASE==2) 
+
+# Add selected data for the duplicate samples back to original dataframe
+prot_wgs<-rbind(prot_wgs, duplicate_samples) 
+length(unique(prot_wgs$sidno)) 
+length(unique(prot_wgs$SAMPLE_ID)) 
+
+prot_wgs<-prot_wgs%>%select(sidno, dbGaP_Subject_ID, SAMPLE_ID)
+
+# Join NWDIDs into list of participants with proteomics and covariates
+prot1<-left_join(prot1, prot_wgs)
+```
+
+
+```{r}
+write.table(prot1, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_n1930_03182024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(prot_wgs, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_and_WGS_n1923_03182024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

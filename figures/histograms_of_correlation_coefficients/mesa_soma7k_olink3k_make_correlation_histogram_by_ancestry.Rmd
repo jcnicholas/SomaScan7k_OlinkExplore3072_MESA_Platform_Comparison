@@ -1,0 +1,144 @@
+---
+title: "correlation_histogram_by_ancestry"
+author: "J Nicholas"
+date: "2024-06-27"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+data<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/interplatform_heterogeneity_by_ancestry/mesa_soma7k_olink3k_correlation_and_heterogeneity_by_ancestry_08232024.txt')
+
+# Extract column names that start with 'rho'
+rho_columns <- grep("^rho", names(data), value = TRUE)
+
+for (col in rho_columns) {
+  hist(data[[col]], 
+       main = col, 
+       xlab = "Pearson's correlation", 
+       breaks = 30,      # Number of bins
+       xlim = c(-0.5, 1),  # X-axis limits
+       ylim = c(0,350),   # Y-axis limits
+       col = "skyblue",  # Fill color of bars
+       border = "black"  # Color of bar borders
+  )
+}
+
+
+```
+```{r}
+# Define input directory and prefix
+output_dir <- "/proj/raffieldlab/users/jnichol/proteomics/images/correlation/histogram_by_ancestry/anml_all_probes/"
+prefix <- "mesa_soma7k_olink3k_anml_all_probes_"
+
+# Loop through each column
+for (col in rho_columns) {
+  # Extract the 3-character string after "rho_"
+  suffix <- substr(col, start = 5, stop = 7)
+  
+  # Create PDF file name including the input_dir, prefix, and suffix
+  pdf_file <- paste(output_dir, prefix, suffix, ".pdf", sep = "")
+  
+  # Start a new PDF file
+  pdf(pdf_file,  width = 10, height = 6)
+  
+  # Plot histogram
+  hist(data[[col]], 
+       xlab = "Pearson's correlation", 
+       breaks = 30,      # Number of bins
+       xlim = c(-0.5, 1),  # X-axis limits
+       ylim = c(0, 350),   # Y-axis limits
+       col = "skyblue",  # Fill color of bars
+       border = "black"  # Color of bar borders
+  )
+  
+  # Close the PDF device
+  dev.off()
+}
+```
+
+```{r}
+# Define output directory and prefix
+output_dir <- "/proj/raffieldlab/users/jnichol/proteomics/images/correlation/histogram_by_ancestry/anml_one_probe_per_uniprot/"
+prefix <- "mesa_soma7k_olink3k_anml_one_probe_"
+
+data <- data %>% filter(pair_rank == 1)
+
+# Loop through each column
+for (col in rho_columns) {
+  # Extract the 3-character string after "rho_"
+  suffix <- substr(col, start = 5, stop = 7)
+  
+  # Create PDF file name including the input_dir, prefix, and suffix
+  pdf_file <- paste(output_dir, prefix, suffix, ".pdf", sep = "")
+  
+  # Start a new PDF file
+  pdf(pdf_file, width = 10, height = 6)
+  
+  # Plot histogram with increased font size for all text elements
+  hist(data[[col]], 
+       xlab = "Pearson's correlation", 
+       main = "",
+       breaks = 30,         # Number of bins
+       xlim = c(-0.5, 1),   # X-axis limits
+       ylim = c(0, 350),    # Y-axis limits
+       col = "skyblue",     # Fill color of bars
+       border = "black",    # Color of bar borders
+       cex.lab = 1.5,       # Adjust font size of axis labels
+       cex.axis = 1.5,      # Adjust font size of axis ticks
+       cex.main = 1.8       # Adjust font size of plot title
+  )
+  
+  # Close the PDF device
+  dev.off()
+}
+
+```
+
+
+```{r}
+# Initialize an empty data frame to store summary statistics
+summary_df <- data.frame(
+  rho_column = character(),
+  min = numeric(),
+  q25 = numeric(),
+  median = numeric(),
+  mean = numeric(),
+  q75 = numeric(),
+  max = numeric(),
+  stringsAsFactors = FALSE
+)
+
+# Loop through each rho column
+for (col in rho_columns) {
+  # Calculate summary statistics
+  rho_values <- data[[col]]
+  min_val <- min(rho_values, na.rm = TRUE)
+  q25_val <- quantile(rho_values, probs = 0.25, na.rm = TRUE)
+  median_val <- median(rho_values, na.rm = TRUE)
+  mean_val <- mean(rho_values, na.rm = TRUE)
+  q75_val <- quantile(rho_values, probs = 0.75, na.rm = TRUE)
+  max_val <- max(rho_values, na.rm = TRUE)
+  
+  # Add to summary_df
+  summary_df <- rbind(summary_df, 
+                      data.frame(rho_column = col,
+                                 min = min_val,
+                                 q25 = q25_val,
+                                 median = median_val,
+                                 mean = mean_val,
+                                 q75 = q75_val,
+                                 max = max_val))
+}
+
+# Print summary_df
+summary_df[, c("min", "q25", "median", "mean", "q75", "max")] <- round(summary_df[, c("min", "q25", "median", "mean", "q75", "max")], 2)
+summary_df
+```
+
+

@@ -1,0 +1,978 @@
+---
+title: "mesa_soma7k_olink3k_counts_for_manuscript"
+author: "J Nicholas"
+date: "2024-07-08"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+all_probes<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+
+#### Summary per credible set
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt')
+
+# read in trans probe summary
+dat_trans<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_transpqtl_1e-11_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+```
+
+```{r}
+length(unique(all_probes$SeqId_Soma))
+length(unique(all_probes$OlinkID))
+```
+
+
+```{r}
+# Table 2  -- CIS COUNTS
+table2_cis_counts <- bind_rows(
+  dat %>%
+  filter(credible_set_is_significant_soma == TRUE) %>%
+  summarise(
+    Condition = "Total SeqIDs with a cis-pQTL",
+    N = n_distinct(SeqId_Soma)
+  ),
+  dat %>%
+  filter(credible_set_is_significant_olink == TRUE) %>%
+  summarise(
+    Condition = "Total OlinkID with a cis-pQTL",
+    N = n_distinct(OlinkID)
+  ),
+  dat %>%
+  filter(credible_set_is_significant_soma == TRUE) %>%
+  summarise(
+    Condition = "UniProts with cis-pQTL Soma",
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(credible_set_is_significant_olink == TRUE) %>%
+  summarise(
+    Condition = "UniProts with cis-pQTL Olink",
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(credible_set_is_significant_soma == TRUE) %>%
+  summarise(
+    Condition = "credible_set_is_significant_soma",
+    N = n_distinct(cs_id_soma)
+  ),
+    dat %>%
+  filter(credible_set_is_significant_olink == TRUE) %>%
+  summarise(
+    Condition = "credible_set_is_significant_olink",
+    N = n_distinct(cs_id_olink)
+  ),
+      dat %>%
+  filter(credible_set_is_significant_soma == TRUE & soma_direction==1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_soma and + association",
+    N = n_distinct(cs_id_soma)
+  ),
+     dat %>%
+  filter(credible_set_is_significant_olink== TRUE & olink_direction==1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_olink and + association",
+    N = n_distinct(cs_id_olink)
+  ),
+  
+     dat %>%
+  filter(credible_set_is_significant_soma == TRUE & soma_direction==-1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_soma and - association",
+    N = n_distinct(cs_id_soma)
+  ),
+     dat %>%
+  filter(credible_set_is_significant_olink== TRUE & olink_direction==-1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_olink and - association",
+    N = n_distinct(cs_id_olink)
+  ),
+  
+  dat %>%
+  filter(credible_set_is_significant_soma == TRUE & 
+           Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) %>%
+  summarise(
+    Condition = "Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+    N = n_distinct(cs_id_soma)
+  ),
+  dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+      N = n_distinct(cs_id_olink)
+    ),
+  
+  dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene",
+      N = n_distinct(cs_id_soma)
+    ),
+  
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene",
+      N = n_distinct(cs_id_olink)
+    ),
+  
+  ### REPLACED 07142024
+#  dat %>%
+#  filter(credible_set_is_significant_soma == TRUE & 
+#           Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+#           Soma_CS_contains_Ancestry_Differentiated_Variant == TRUE) %>%
+#  summarise(
+#    Condition = "Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene Ancestry-Differentiated",
+#    N = n_distinct(cs_id_soma)
+#  ),
+#  dat %>%
+#    filter(credible_set_is_significant_olink==TRUE & 
+#             Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE  &
+#           Olink_CS_contains_Ancestry_Differentiated_Variant == TRUE) %>%
+#    summarise(
+#      Condition = "Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene Ancestry-Differentiated",
+#      N = n_distinct(cs_id_olink)
+#    ),
+  dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             SomaScan_CS_contains_GTEx_eQTL_for_pGene==TRUE) %>%
+    summarise(
+      Condition = "SomaScan_CS_contains_GTEx_eQTL_for_pGene",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_GTEx_eQTL_for_pGene==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_contains_GTEx_eQTL_for_pGene",
+      N = n_distinct(cs_id_olink)
+    ),
+   dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_contains_MS_pQTL",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_contains_MS_pQTL",
+      N = n_distinct(cs_id_olink)
+    ), 
+
+ dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_contains_MS_PAV",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_contains_MS_PAV",
+      N = n_distinct(cs_id_olink)
+    ), 
+
+
+dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_Region_contains_MS_pQTL",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_Region_contains_MS_pQTL",
+      N = n_distinct(cs_id_olink)
+    ), 
+
+dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_Region_contains_MS_PAV",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_Region_contains_MS_PAV",
+      N = n_distinct(cs_id_olink)
+    ), 
+
+ dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_Contains_deCODE_cispQTL_Ferkingstad==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_Region_Contains_deCODE_cispQTL_Ferkingstad",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_Contains_deCODE_cispQTL_Ferkingstad==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_Region_Contains_deCODE_cispQTL_Ferkingstad",
+      N = n_distinct(cs_id_olink)
+    ), 
+
+dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_Contains_UKB_cispQTL==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_Region_Contains_UKB_cispQTL",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_Contains_UKB_cispQTL==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_Region_Contains_UKB_cispQTL",
+      N = n_distinct(cs_id_olink)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             SomaScan_CS_Contains_GWAS_Catalog_Association==TRUE) %>%
+    summarise(
+      Condition = "Soma_CS_Contains_GWAS_Catalog_Association",
+      N = n_distinct(cs_id_soma)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Contains_GWAS_Catalog_Association==TRUE) %>%
+    summarise(
+      Condition = "Olink_CS_Contains_GWAS_Catalog_Association",
+      N = n_distinct(cs_id_olink)
+    )
+  )
+
+table2_cis_counts
+```
+
+
+```{r}
+table2_cis_counts_per_prot <- bind_rows(
+dat %>% filter(credible_set_is_significant_soma == TRUE & 
+           Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) %>%
+  summarise(
+    Condition = "Prot Count Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+      N = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene",
+      N = n_distinct(UniProt)
+    ),
+  
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_contains_ancestry_differentiated_VEP_PAV_for_Protein_Encoding_Gene",
+      N = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             SomaScan_CS_contains_GTEx_eQTL_for_pGene==TRUE) %>%
+    summarise(
+      Condition = "Prot Count SomaScan_CS_contains_GTEx_eQTL_for_pGene",
+      N = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_GTEx_eQTL_for_pGene==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_contains_GTEx_eQTL_for_pGene",
+      N = n_distinct(UniProt)
+    ),
+
+    dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_Contains_deCODE_cispQTL_Ferkingstad==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_Region_Contains_deCODE_cispQTL_Ferkingstad",
+      N = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_Contains_deCODE_cispQTL_Ferkingstad==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_Region_Contains_deCODE_cispQTL_Ferkingstad",
+      N = n_distinct(UniProt)
+    ),
+
+ dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_Contains_UKB_cispQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_Region_Contains_UKB_cispQTL",
+      N = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_Contains_UKB_cispQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_Region_Contains_UKB_cispQTL",
+      N = n_distinct(UniProt)
+    ),
+
+
+   dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_contains_MS_pQTL",
+      N = n_distinct(UniProt)
+    ),
+
+ dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_MS_pQTL_Matching_Direction==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_contains_MS_pQTL_Matching_Direction",
+      N = n_distinct(UniProt)
+    ),
+
+ dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_Region_contains_MS_pQTL",
+      N = n_distinct(UniProt)
+    ),
+
+
+dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_contains_MS_pQTL",
+      N = n_distinct(UniProt)
+    ),
+dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_MS_pQTL_Matching_Direction==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_contains_MS_pQTL_Matching_Direction",
+      N = n_distinct(UniProt)
+    ),
+ dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Olink_CS_Region_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_Region_contains_MS_pQTL",
+      N = n_distinct(UniProt)
+    ),
+
+
+dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_contains_MS_PAV",
+      N = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_contains_MS_PAV",
+      N = n_distinct(UniProt)
+    ),
+dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma Containing Previously Reported QMDiab or Tarkin MS-pQTL in 1MB Region from CS Lead",
+      N = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_contains_MS_pQTL==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink Containing Previously Reported QMDiab or Tarkin MS-pQTL in 1MB Region from CS Lead ",
+      N = n_distinct(UniProt)
+    ),
+dat %>%
+    filter(credible_set_is_significant_soma==TRUE & 
+             Soma_CS_Region_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Soma_CS_Region_contains_MS_PAV",
+      N = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(credible_set_is_significant_olink==TRUE & 
+             Olink_CS_Region_contains_MS_PAV==TRUE) %>%
+    summarise(
+      Condition = "Prot Count Olink_CS_Region_contains_MS_PAV",
+      N = n_distinct(UniProt)
+  ))
+
+table2_cis_counts_per_prot
+```
+
+
+
+
+
+
+```{r}
+# Table 2  -- TRANS COUNTS per credible set
+table2_trans_counts <- bind_rows(
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE & !is.na(UniProt)) %>%
+  summarise(
+    Condition = "UniProts significant Soma",
+    N = n_distinct(UniProt)
+  ),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE) %>%
+  summarise(
+    Condition = "UniProts significant Olink",
+    N = n_distinct(UniProt)
+  ),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE) %>%
+  summarise(
+    Condition = "credible_set_is_significant_soma",
+    N = n_distinct(cs_id_soma)
+  ),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE) %>%
+  summarise(
+    Condition = "credible_set_is_significant_olink",
+    N = n_distinct(cs_id_olink)),
+    
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE & soma_direction==1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_soma and + association",
+    N = n_distinct(cs_id_soma)
+  ),
+  
+     dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE & olink_direction==1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_olink and + association",
+    N = n_distinct(cs_id_olink)
+  ),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE & soma_direction==-1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_soma and - association",
+    N = n_distinct(cs_id_soma)
+  ),
+  
+     dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE & olink_direction==-1) %>%
+  summarise(
+    Condition = "credible_set_is_significant_olink and - association",
+    N = n_distinct(cs_id_olink)),
+    
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_VEP_PAV==TRUE) %>%
+  summarise(
+    Condition = "Soma_CS_contains_VEP_PAV",
+    N = n_distinct(cs_id_soma)),
+    
+     dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_VEP_PAV==TRUE) %>%
+  summarise(
+    Condition = "Olink_CS_contains_VEP_PAV",
+    N = n_distinct(cs_id_olink)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "Soma_trans_pQTL Ancestry Differentiated",
+    N = n_distinct(cs_id_soma)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "Olink_trans_pQTL Ancestry Differentiated",
+    N = n_distinct(cs_id_olink)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_in_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "Soma_CS_maps_to_trans_pQTL_Hotspot region",
+    N = n_distinct(cs_id_soma)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Platform_Shared_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "cs_id_soma associates with Soma_CS that maps_to platform shared trans_pQTL_Hotspot region",
+    N = n_distinct(cs_id_soma)),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Platform_Specific_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "cs_id_soma associates with Soma_CS that maps_to platform SPECIFIC trans_pQTL_Hotspot region",
+    N = n_distinct(cs_id_soma)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants==TRUE) %>%
+  summarise(
+    Condition = "cs_id_soma associates with Soma_CS region that contains previously reported deCODE trans-pQTL Hotspot variant",
+    N = n_distinct(cs_id_soma)),
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_Region_Contains_Pleiotropic_UKB_pQTL==TRUE) %>%
+  summarise(
+    Condition = "cs_id_olink associates with pleiotropic Soma_CS region that contains previously reported UKB trans-pQTL Hotspot variant",
+    N = n_distinct(cs_id_soma)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "Olink_CS_maps_to_trans_pQTL_Hotspot region",
+    N = n_distinct(cs_id_olink)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Platform_Shared_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "cs_id_olink associates with Olink_CS that maps_to platform shared trans_pQTL_Hotspot region",
+    N = n_distinct(cs_id_olink)),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Platform_Specific_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "cs_id_olink associates with Olink_CS that maps_to platform SPECIFIC trans_pQTL_Hotspot region",
+    N = n_distinct(cs_id_olink)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants==TRUE) %>%
+  summarise(
+    Condition = "cs_id_olink associates with pleiotropic Olink_CS region that contains previously reported deCODE trans-pQTL Hotspot variant",
+    N = n_distinct(cs_id_olink)),
+  
+      dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL==TRUE) %>%
+  summarise(
+    Condition = "cs_id_olink associates with pleiotropic Olink_CS region that contains previously reported UKB trans-pQTL Hotspot variant",
+    N = n_distinct(cs_id_olink)),
+  
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "Soma_trans_pQTL_Hotspot_Variant Ancestry Differentiated",
+    N = n_distinct(cs_id_soma)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           Olink_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "Olink_trans_pQTL_Hotspot_Variant Ancestry Differentiated",
+    N = n_distinct(cs_id_olink)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_MS_pQTL_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "Soma trans_pQTL CS contains MS-pQTL",
+    N = n_distinct(cs_id_soma)), 
+  
+  dat_trans %>% 
+   filter(credible_set_is_significant_soma == TRUE & 
+            Soma_CS_Region_contains_MS_pQTL_Same_Protein==TRUE) %>%
+   summarise(
+    Condition = "Soma_CS_Region_contains_MS_pQTL_Same_Protein",
+    N = n_distinct(cs_id_soma)), 
+ 
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_MS_PAV_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "Soma trans_pQTL CS contains MS-PAV",
+    N = n_distinct(cs_id_soma)), 
+
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "Soma_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein",
+    N = n_distinct(cs_id_soma)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_MS_pQTL_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "Olink trans_pQTL CS contains MS-pQTL",
+    N = n_distinct(cs_id_olink)), 
+  
+  dat_trans %>% 
+   filter(credible_set_is_significant_olink == TRUE & 
+            Olink_CS_Region_contains_MS_pQTL_Same_Protein==TRUE) %>%
+   summarise(
+    Condition = "Olink_CS_Region_contains_MS_pQTL_Same_Protein",
+    N = n_distinct(cs_id_olink)),
+ 
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_MS_PAV_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "Olink trans_pQTL CS contains MS-PAV",
+    N = n_distinct(cs_id_olink)), 
+ 
+ dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "Olink_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein",
+    N = n_distinct(cs_id_olink)), 
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           SomaScan_CS_contains_GTEx_cis_eQTL==TRUE) %>%
+  summarise(
+    Condition = "Soma trans_pQTL CS contains GTEx cis-eQTL",
+    N = n_distinct(cs_id_soma)), 
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Olink_CS_contains_GTEx_cis_eQTL==TRUE) %>%
+  summarise(
+    Condition = "Olink trans_pQTL CS contains GTEx cis-eQTL",
+    N = n_distinct(cs_id_olink)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_Region_Contains_deCODE_transpQTL==TRUE) %>%
+  summarise(
+    Condition = "Soma trans_pQTL CS previously identified in deCODE",
+    N = n_distinct(cs_id_soma)), 
+ 
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_Region_Contains_UKB_transpQTL==TRUE) %>%
+  summarise(
+    Condition = "Soma trans_pQTL CS previously identified in UKB",
+    N = n_distinct(cs_id_soma)),
+ 
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           (Soma_CS_Region_Contains_UKB_transpQTL==TRUE |
+           Soma_CS_Region_Contains_deCODE_transpQTL==TRUE)) %>%
+  summarise(
+    Condition = "Soma trans_pQTL CS previously identified in UKB or deCODE",
+    N = n_distinct(cs_id_soma)),
+ 
+ dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_Region_Contains_deCODE_transpQTL==TRUE) %>%
+  summarise(
+    Condition = "Olink trans_pQTL CS previously identified in deCODE",
+    N = n_distinct(cs_id_olink)),
+ 
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_Region_Contains_UKB_transpQTL==TRUE) %>%
+  summarise(
+    Condition = "Olink Olink_CS_Region_Contains_UKB_transpQTL",
+    N = n_distinct(cs_id_olink)),
+ 
+ 
+ dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           (Olink_CS_Region_Contains_UKB_transpQTL==TRUE |
+           Olink_CS_Region_Contains_deCODE_transpQTL==TRUE)) %>%
+  summarise(
+    Condition = "Olink trans_pQTL CS previously identified in UKB or deCODE",
+    N = n_distinct(cs_id_olink)), 
+ 
+ dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           (Olink_CS_Region_Contains_UKB_transpQTL==TRUE |
+           Olink_CS_Region_Contains_deCODE_transpQTL==TRUE)) %>%
+  summarise(
+    Condition = "Olink trans_pQTL CS previously identified in UKB or deCODE",
+    N = n_distinct(cs_id_olink)))
+
+dat_trans
+table2_trans_counts
+```
+
+
+```{r}
+# Table 2  -- TRANS COUNTS per PROTEIN
+table2_trans_counts_per_prot <- bind_rows(
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE & !is.na(UniProt)) %>%
+  summarise(
+    Condition = "UniProts significant Soma",
+    N = n_distinct(UniProt)
+  ),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE) %>%
+  summarise(
+    Condition = "UniProts significant Olink",
+    N = n_distinct(UniProt)
+  ),
+
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_VEP_PAV==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma_CS that contains_VEP_PAV",
+    N = n_distinct(UniProt)),
+    
+     dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_VEP_PAV==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink_CS that contains_VEP_PAV",
+    N = n_distinct(UniProt)),
+    
+    
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_in_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma_CS_maps_to_trans_pQTL_Hotspot",
+    N = n_distinct(UniProt)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Platform_Shared_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma CS that maps_to platform shared trans_pQTL_Hotspot",
+    N = n_distinct(UniProt)),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Platform_Specific_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma CS that maps_to platform specific trans_pQTL_Hotspot",
+    N = n_distinct(UniProt)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink_CS_maps_to_trans_pQTL_Hotspot",
+    N = n_distinct(UniProt)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Platform_Shared_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink_CS that maps_to platform shared trans_pQTL_Hotspot",
+    N = n_distinct(UniProt)),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Platform_Specific_Pleiotropic_Region==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink_CS that maps_to platform SPECIFIC trans_pQTL_Hotspot",
+    N = n_distinct(UniProt)),
+  
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma_trans_pQTL_Hotspot that contains Ancestry Differentiated variant",
+    N = n_distinct(UniProt)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           Olink_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink_trans_pQTL_Hotspot that contains Ancestry Differentiated variant",
+    N = n_distinct(UniProt)),
+    dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma_trans_pQTL_Hotspot_Variant Ancestry Differentiated",
+    N = n_distinct(UniProt)),
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           Olink_CS_contains_Ancestry_Differentiated_Variant==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink_trans_pQTL_Hotspot_Variant Ancestry Differentiated",
+    N = n_distinct(UniProt)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_MS_pQTL_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma trans_pQTL CS contains MS-pQTL",
+    N = n_distinct(UniProt)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_contains_MS_PAV_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma trans_pQTL CS contains MS-PAV",
+    N = n_distinct(UniProt)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_MS_pQTL_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink trans_pQTL CS contains MS-pQTL",
+    N = n_distinct(UniProt)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_Region_contains_MS_pQTL_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink trans_pQTL CS contains MS-pQTL",
+    N = n_distinct(UniProt)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_olink == TRUE &
+           Olink_CS_contains_MS_PAV_Same_Protein==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink trans_pQTL CS contains MS-PAV",
+    N = n_distinct(UniProt)), 
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           SomaScan_CS_contains_GTEx_cis_eQTL==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma trans_pQTL CS contains GTEx cis-eQTL",
+    N = n_distinct(UniProt)), 
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Olink_CS_contains_GTEx_cis_eQTL==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink trans_pQTL CS contains GTEx cis-eQTL",
+    N = n_distinct(UniProt)), 
+  
+  dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Soma_CS_Region_Contains_deCODE_transpQTL==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Soma trans_pQTL CS previously identified in deCODE",
+    N = n_distinct(UniProt)), 
+  
+ dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+           Olink_CS_Region_Contains_UKB_transpQTL==TRUE) %>%
+  summarise(
+    Condition = "UniProt associates with Olink trans_pQTL CS previously identified in UKB",
+    N = n_distinct(UniProt))
+  )
+table2_trans_counts_per_prot
+```
+
+
+
+
+```{r}
+test1<-dat_trans %>%
+  group_by(region_id_soma)%>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Pleiotropic_Region==TRUE &
+           all(Soma_CS_Region_Contains_deCODE_transpQTL==FALSE &
+           Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants==FALSE))%>%
+  select(region_id_soma, everything())%>%
+  distinct(region_id_soma, .keep_all = T)
+
+test2<-dat_trans %>%
+  filter(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_Region_Contains_deCODE_transpQTL==TRUE &
+           Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants==TRUE)%>%
+  select(region_id_soma, everything())%>%
+  distinct(region_id_soma, .keep_all = T)
+
+dat_trans %>%
+  group_by(region_id_soma)%>%
+  filter(all(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_Region_Contains_deCODE_transpQTL==FALSE &
+           Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants==FALSE))%>%
+  select(region_id_soma, contains("Region"), everything())
+
+dat_trans %>%
+  group_by(region_id_soma)%>%
+  filter(all(credible_set_is_significant_soma == TRUE &
+          Soma_CS_in_Pleiotropic_Region==TRUE &
+           Soma_CS_Region_Contains_deCODE_transpQTL==FALSE &
+            Soma_CS_Region_Contains_UKB_transpQTL==FALSE &
+           Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants==FALSE))%>%
+  select(region_id_soma, contains("Region"), everything())
+
+
+
+dat_trans %>%
+  group_by(region_id_olink)%>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           all(Olink_CS_Region_Contains_UKB_transpQTL==FALSE &
+           Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL==FALSE))%>%
+  select(region_id_olink, contains("Region"), everything())
+
+dat_trans %>%
+  group_by(region_id_olink)%>%
+  filter(credible_set_is_significant_olink == TRUE &
+          Olink_CS_in_Pleiotropic_Region==TRUE &
+           all(is.na(Olink_CS_Region_Contains_UKB_transpQTL) &
+           (is.na(Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL==FALSE))))%>%
+  select(region_id_olink, contains("Region"), everything())
+
+```
+
+
+

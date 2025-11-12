@@ -1,0 +1,191 @@
+---
+title: "TRANSpQTL_mesa_soma7k_olink3k_effect_size_comparison_plot"
+author: "J Nicholas"
+date: "2024-11-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+```
+
+```{r}
+dat<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/05_transpqtl_summary/all_probes/mesa_soma7k_olink3k_transpqtl_summary_per_credible_set_pair_ALLprobes.txt')
+
+dat<-dat%>%filter(credible_sets_overlap==TRUE)
+dat%>%filter(credible_sets_overlap==TRUE)
+dat<-dat%>%mutate(PAV=ifelse(Soma_CS_in_Pleiotropic_Region==TRUE &
+                               Olink_CS_in_Pleiotropic_Region==TRUE, "both", NA))%>%
+  mutate(PAV=ifelse(Soma_CS_in_Pleiotropic_Region==TRUE &
+                      Olink_CS_in_Pleiotropic_Region==FALSE, "Soma", PAV))%>%
+  mutate(PAV=ifelse(Soma_CS_in_Pleiotropic_Region==FALSE &
+                      Olink_CS_in_Pleiotropic_Region==TRUE, "Olink", PAV))%>%
+  mutate(PAV=ifelse(Soma_CS_in_Pleiotropic_Region==FALSE &
+                      Olink_CS_in_Pleiotropic_Region==FALSE, "Neither", PAV))
+```
+
+```{r}
+# Helper: get first gene before comma, robust to Rle/list input
+first_gene <- function(x) {
+  x <- as.character(x)                 # handles Rle / factors / list-like
+  x <- ifelse(is.na(x) | x == "", NA, x)
+  x <- sub(",.*", "", x)               # keep text before first comma
+  trimws(x)
+}
+
+# Make sure dat is a plain data.frame/tibble (not GRanges)
+dat <- as.data.frame(dat)
+
+# Build label columns safely
+dat <- dat %>%
+  mutate(
+    VEP_Genes_in_Olink_Region    = as.character(VEP_Genes_in_Olink_Region),
+    VEP_Genes_in_SomaScan_Region = as.character(VEP_Genes_in_SomaScan_Region),
+    gene_olink = first_gene(VEP_Genes_in_Olink_Region),
+    gene_soma  = first_gene(VEP_Genes_in_SomaScan_Region),
+    label_one_platform = case_when(
+      PAV == "Olink" ~ gene_olink,
+      PAV == "Soma"  ~ gene_soma,
+      TRUE ~ NA_character_
+    )
+  )
+
+# De-duplicate labels WITHOUT group_by/slice (avoids Rle dispatch issues)
+lab_dat <- dat %>%
+  filter(PAV %in% c("Olink", "Soma"),
+         !is.na(label_one_platform),
+         label_one_platform != "") %>%
+  mutate(.rank = dplyr::row_number()) %>%
+  arrange(.rank) %>%
+  dplyr::distinct(label_one_platform, .keep_all = TRUE) %>%
+  dplyr::select(-.rank)
+
+```
+
+```{r}
+# --- packages
+library(ggplot2)
+library(ggrepel)
+
+# --- parameters
+top_both <- 10  # how many "both" points to label by |B_olink - B_soma|
+
+# --- font detection (Arial -> else Helvetica)
+font_family <- "Helvetica"
+if (requireNamespace("systemfonts", quietly = TRUE)) {
+  arial_ok <- tryCatch({
+    nrow(systemfonts::font_info(family = "Arial")) > 0
+  }, error = function(e) FALSE)
+  if (arial_ok) font_family <- "Arial"
+}
+
+# --- helpers
+first_gene <- function(x) {
+  x <- as.character(x)
+  x <- ifelse(is.na(x) | x == "", NA, x)
+  trimws(sub(",.*", "", x))
+}
+
+# --- prep
+dat <- as.data.frame(dat)
+
+dat <- dat %>%
+  dplyr::mutate(
+    VEP_Genes_in_Olink_Region    = as.character(VEP_Genes_in_Olink_Region),
+    VEP_Genes_in_SomaScan_Region = as.character(VEP_Genes_in_SomaScan_Region),
+    gene_olink = first_gene(VEP_Genes_in_Olink_Region),
+    gene_soma  = first_gene(VEP_Genes_in_SomaScan_Region),
+    gene_any   = dplyr::coalesce(gene_soma, gene_olink),
+    dev_y_eq_x = abs(B_olink - B_soma)
+  )
+
+# Soma-only labels
+labs_soma <- dat %>%
+  dplyr::filter(PAV == "Soma", !is.na(gene_soma), gene_soma != "") %>%
+  dplyr::mutate(label = gene_soma) %>%
+  dplyr::distinct(label, .keep_all = TRUE)
+
+# Olink-only labels
+labs_olink <- dat %>%
+  dplyr::filter(PAV == "Olink", !is.na(gene_olink), gene_olink != "") %>%
+  dplyr::mutate(label = gene_olink) %>%
+  dplyr::distinct(label, .keep_all = TRUE)
+
+# "Both" labels: top N farthest from y=x
+labs_both <- dat %>%
+  dplyr::filter(PAV == "both", !is.na(gene_any), gene_any != "") %>%
+  dplyr::arrange(dplyr::desc(dev_y_eq_x)) %>%
+  dplyr::mutate(label = gene_any) %>%
+  dplyr::distinct(label, .keep_all = TRUE) %>%
+  dplyr::slice(head(dplyr::row_number(), top_both))
+
+lab_dat <- dplyr::bind_rows(labs_soma, labs_olink, labs_both)
+
+# --- common theme with chosen font
+base_theme <- theme_minimal(base_family = "Helvetica") +   # same as your working plot
+  theme(
+    text             = element_text(family = "Helvetica"),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.border     = element_rect(color = "black", fill = NA),
+    axis.line        = element_line(color = "black"),
+    axis.title       = element_text(size = 20),
+    axis.text        = element_text(size = 20),
+    legend.text      = element_text(size = 20),
+    legend.title     = element_text(size = 20)
+  )
+
+
+# --- base plot
+base_plot <- ggplot(dat, aes(x = B_soma, y = B_olink, color = PAV)) +
+  geom_point(size = 3, alpha = 0.7) +
+  scale_color_manual(
+    values = c("both" = "violet", "Olink" = "lightblue", "Soma" = "salmon", "Neither" = "gray"),
+    breaks = c("both", "Olink", "Soma", "Neither"),
+    labels = c(
+      "Pleiotropic CS Both Platforms (62)",
+      "Pleiotropic Olink Only (2)",
+      "Pleiotropic CS SomaScan Only (2)",
+      "Neither (34)"
+    )
+  ) +
+  labs(x = "Beta SomaScan", y = "Beta Olink", color = NULL) +
+  base_theme +
+  geom_abline(intercept = 0, slope = 1, linetype = "solid", color = "black", size = 0.8) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") +
+  geom_vline(xintercept = 0, linetype = "solid", color = "black") +
+  xlim(c(-2.5, 2.5)) +
+  ylim(c(-2.5, 2.5)) +
+  ggrepel::geom_text_repel(
+    data = lab_dat,
+    aes(label = label),
+    size = 5,
+    max.overlaps = 1000,
+    box.padding = 0.4,
+    point.padding = 0.25,
+    min.segment.length = 0,
+    segment.color = "black",
+    family = "Helvetica"   # <<< match the axis font  
+    )
+
+# --- write with CAIRO to embed fonts cleanly
+cairo_pdf(
+  filename = "/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_TRANS_pQTL_effect_size_comparison_of_lead_variants_ALL_PROBES.pdf",
+  width = 10, height = 5, onefile = FALSE
+)
+print(base_plot)
+dev.off()
+
+cairo_pdf(
+  filename = "/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_effect_size_comparison/mesa_soma7k_olink3k_overlapping_TRANS_pQTL_effect_size_comparison_of_lead_variants_ALL_PROBES_NO_LEGEND.pdf",
+  width = 5, height = 5, onefile = FALSE
+)
+print(base_plot + theme(legend.position = "none"))
+dev.off()
+
+
+```
+

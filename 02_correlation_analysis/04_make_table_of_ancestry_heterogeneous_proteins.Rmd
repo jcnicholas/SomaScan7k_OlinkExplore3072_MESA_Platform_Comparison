@@ -1,0 +1,71 @@
+---
+title: "all_ancestry_differentiated_proteins_table"
+output: html_document
+date: "2025-08-18"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+
+```{r}
+df<-read.delim('mesa_soma7k_olink3k_key_per_probe_ALL_PROBES.txt')
+
+output_dir<-"summary_tables_for_manuscript/"
+
+df<-df %>%
+  rename_with(~ gsub("rho", "Pearsons_r", .x, fixed = TRUE))%>%
+  filter(Cross_Ancestry_Heterogeneity_pBonferroni_SMP==TRUE)%>%
+  filter(pair_rank==1)
+
+df80<-df%>%select(UniProt:Cross_Ancestry_Heterogeneity_pBonferroni_SMP, 
+            SeqID_has_cispQTL, SeqID_associates_with_ancestry_differentiated_cis_pQTL,
+             SeqID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene,
+            OlinkID_has_cispQTL, OlinkID_associates_with_ancestry_differentiated_cis_pQTL,
+              OlinkID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene,
+            SeqID_has_transpQTL, SeqID_associates_with_ancestry_differentiated_transpQTL, 
+            OlinkID_has_transpQTL, OlinkID_associates_with_ancestry_differentiated_trans_pQTL, 
+            Pearsons_r_all_SMP:p_value_Q_SMP)%>%
+  arrange(p_value_Q_SMP)
+
+df_top20<-df %>%
+  select(UniProt:Cross_Ancestry_Heterogeneity_pBonferroni_SMP, 
+            SeqID_has_cispQTL, SeqID_associates_with_ancestry_differentiated_cis_pQTL,
+             SeqID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene,
+            OlinkID_has_cispQTL, OlinkID_associates_with_ancestry_differentiated_cis_pQTL,
+              OlinkID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene,
+            SeqID_has_transpQTL, SeqID_associates_with_ancestry_differentiated_transpQTL, 
+            OlinkID_has_transpQTL, OlinkID_associates_with_ancestry_differentiated_trans_pQTL, 
+            Pearsons_r_all_SMP:p_value_Q_SMP)%>%
+   mutate(
+    max_r = pmax(Pearsons_r_EUR_SMP, Pearsons_r_AMR_SMP, Pearsons_r_AFR_SMP, Pearsons_r_EAS_SMP, na.rm = TRUE),
+    min_r = pmin(Pearsons_r_EUR_SMP, Pearsons_r_AMR_SMP, Pearsons_r_AFR_SMP, Pearsons_r_EAS_SMP, na.rm = TRUE),
+    n_ok  = rowSums(!is.na(cbind(Pearsons_r_EUR_SMP, Pearsons_r_AMR_SMP,
+                                 Pearsons_r_AFR_SMP, Pearsons_r_EAS_SMP))),
+    r_range = max_r - min_r
+  ) %>%
+  filter(n_ok >= 2) %>%
+  arrange(min_r, desc(r_range)) %>%   # big spread first, then lowest min_r
+  slice_head(n = 20) %>%
+  select(-max_r, -min_r, -n_ok)
+```
+
+```{r}
+write.table(df_top20, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_top_20_ancestry_het_proteins_ONEPROBE.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(df80, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_80_ancestry_het_proteins_ONEPROBE.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

@@ -1,0 +1,415 @@
+---
+title: "extract_variants_adjust_for_soma_pleiotropic_variants_ALL_PROBES"
+author: "J Nicholas"
+date: "2024-07-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_pleiotropic_pQTL"
+
+
+# Read in trans-pqtl key -- per credible set
+snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/05_transpqtl_summary/all_probes/mesa_soma7k_olink3k_transpqtl_summary_per_credible_set_pair_ALLprobes.txt')
+
+# Define the snp directory - need to paste into step 2 (bash script) as well 
+snp_dir<-"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL"
+
+# Read in inverse normal transformed somascan data
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/formatted_input_data/mesa_soma7k_invn_n1889_with_covar.txt')
+
+# Read in inverse normal transformed olink data
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/formatted_input_data/mesa_olink3k_invn_n1889_with_covar.txt')
+
+# Read in list of most correlated prob pairs, will be used to generate an indicator column in final chunk
+probes_to_keep<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/traits_and_covariates/tensorqtl_pipeline_april2024/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt')
+
+# Read in region summary
+regions<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_transpqtl_1e-11_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+pqtl_dat<-regions
+
+regions<-regions%>%select(cs_id_soma, contains("Region"))%>%
+  filter(Soma_CS_in_Platform_Specific_Pleiotropic_Region==TRUE)%>%
+  distinct(region_id_soma, .keep_all = T)
+```
+
+
+
+```{r}
+# Step 1 -- find the snps variants for each credible set 
+snps<-snps%>%filter(Soma_CS_in_Platform_Specific_Pleiotropic_Region==TRUE)
+
+proteins<-snps%>%distinct(UniProt)
+
+snps_to_adjust_for<-snps%>%distinct(soma_lead_variant)
+ 
+# Remove "chr" and replace ":" with "_"
+snps_to_adjust_for$soma_lead_variant <- gsub("^chr", "", snps_to_adjust_for$soma_lead_variant) # Remove "chr"
+snps_to_adjust_for$soma_lead_variant <- gsub(":", "_", snps_to_adjust_for$soma_lead_variant)   # Replace ":" with "_"
+
+# Remove "chr" and replace ":" with "_"
+snps$soma_lead_variant <- gsub("^chr", "", snps$soma_lead_variant) # Remove "chr"
+snps$soma_lead_variant <- gsub(":", "_", snps$soma_lead_variant)   # Replace ":" with "_"
+
+write.table(snps_to_adjust_for, 
+             paste0(snp_dir,'/snps_to_extract.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+#```{r}
+### STEP 2: Extract specified SNPs by writing shell script ### 
+
+# Define the bash script content
+bash_script <- "#!/bin/bash
+#SBATCH --job-name extract_snps
+#SBATCH -N 1
+#SBATCH -t 80:00:00
+#SBATCH --mem=60g
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=jnicholas@unc.edu
+#SBATCH --output=/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL/extract_snps_%a.log
+#SBATCH --error=/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL/extract_snps_%a.err
+
+source ~/.bashrc
+
+# Load the required module
+module load plink/1.90b3
+
+# Define the base directory for the bfile
+base_dir=\"/proj/raffieldlab/users/mgillman/data/MESA/wgs/bed/topmed.freeze.10b.chr\"
+
+# Define the output directory
+output_dir=\"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL\"
+
+# Read SNP IDs from the file
+snp_file=\"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL/snps_to_extract.txt\"
+while IFS= read -r snp; do
+  # Extract chromosome number from the SNP ID
+  chr=$(echo \"$snp\" | cut -d'_' -f1)
+  
+  # Construct the bfile path
+  bfile=\"${base_dir}${chr}.n7872.MESA.pass\"
+  
+  # Construct the output file name
+  output_file=\"${output_dir}/$(echo \"$snp\" | sed 's/_/./g')\"
+  
+  # Run the plink command
+  plink --bfile \"$bfile\" --recodeA --out \"$output_file\" --snps \"$snp\"
+done < \"$snp_file\"
+"
+
+# Write the bash script to a file
+writeLines(bash_script, "/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL/extract_snps.sh")
+
+# Make the script executable
+system("chmod +x /proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL/extract_snps.sh")
+
+# Run the script
+system("sbatch /proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/soma_pleiotropic_transpQTL/extract_snps.sh")
+#```
+
+
+```{r}
+#### STEP 3: Compile genotype data. Read all files ending in .raw into R, merge files together to get one dataframe with individual id and genotype at given snps ####
+
+# Load the necessary package
+library(data.table)
+
+# Get a list of all .raw files in the directory
+file_list <- list.files(path = snp_dir, pattern = "\\.raw$", full.names = TRUE)
+
+# Initialize an empty list to store data tables
+data_list <- list()
+
+# Loop through each file and read it in, removing the specified columns
+for (file in file_list) {
+  dt <- fread(file)
+  # Remove the specified columns if they exist in the data table
+  columns_to_remove <- c("FID", "PAT", "MAT", "SEX", "PHENOTYPE")
+  dt <- dt[, !columns_to_remove, with = FALSE]
+  # Append the cleaned data table to the list
+  data_list[[length(data_list) + 1]] <- dt
+}
+
+# Function to merge two data tables based on the IID column
+merge_data_tables <- function(dt1, dt2) {
+  merge(dt1, dt2, by = "IID", all = TRUE)
+}
+
+# Reduce the list of data tables by merging them iteratively
+snp_data <- Reduce(merge_data_tables, data_list)
+
+### CLEAN UP COLUMN NAMES ###
+# Get the current column names
+col_names <- colnames(snp_data)
+
+# Modify column names by removing everything after the fourth underscore
+new_col_names <- gsub("^([^_]+_[^_]+_[^_]+_[^_]+)_.+$", "\\1", col_names)
+
+# Rename the columns
+colnames(snp_data) <- new_col_names
+```
+
+
+
+
+```{r}
+### Step 4: Clean up proteomics data input
+
+# Get list of platform discordant SeqId and OlinkID
+
+snps$cs_id_soma1<-snps$cs_id_soma
+snps$cs_id_olink1<-snps$cs_id_olink
+
+snps <- snps %>% 
+        tidyr::separate(col=cs_id_soma1, 
+        into=c("SeqId", "CS_soma"), sep="_")%>%
+  tidyr::separate(col=cs_id_olink1, 
+        into=c("OlinkID", "CSP_olink"), sep="_")
+
+### SELECT SOMA COLUMN WITH TRAITS WE ARE ASSESSING ###
+# Extract SeqIds from pavs$SeqId
+SeqIds <- snps$SeqId
+
+probes_to_keep<-probes_to_keep%>%filter(SeqId %in% snps$SeqId_Soma)
+
+# Select columns from soma based on SeqIds
+soma_selected_columns <- c("sidno","NWDID", "age1c", "race1c", "bmi1c", "SEX", "site1c", "diabet1", "PlateId", SeqIds)
+
+# Slim down soma data frame
+soma <- soma %>%
+  select(one_of(soma_selected_columns))
+
+### SELECT OLINK COLUMNS WITH TRAITS WE ARE ASSESSING ###
+# Extract OlinkIDs from pavs$SeqId
+OlinkIDs <- probes_to_keep$OlinkID
+
+# Select columns from soma based on SeqIds
+olink_selected_columns <- c("sidno","NWDID", "age1c", "race1c", "SEX",  "bmi1c", "site1c", "diabet1", "PlateID", OlinkIDs)
+
+# Slim down olink data frame
+olink <- olink %>%
+  select(one_of(olink_selected_columns))
+
+snp_data<-snp_data%>%filter(IID %in% soma$NWDID)
+```
+```{r}
+snps_protein_key<-snps%>%select(soma_lead_variant, SeqId_Soma)
+snps_protein_key<-left_join(snps_protein_key, probes_to_keep, by=c("SeqId_Soma"="SeqId"))
+
+colnames(snps_protein_key)[colnames(snps_protein_key) == 'soma_lead_variant'] <- 'variant_id'
+
+snps_protein_key<-snps_protein_key%>%distinct(variant_id, SeqId_Soma, OlinkID, .keep_all = T)
+```
+
+
+```{r}
+# Initialize an empty dataframe to store results
+output_df <- data.frame(VariantID = character(),
+                        SeqID = character(),
+                        OlinkID = character(),
+                        Soma_Raw = numeric(),
+                        Soma_Residual = numeric(),
+                        Olink_Raw = numeric(),
+                        Olink_Residual = numeric(),
+                        IID = character(),  # Individual IDs
+                        stringsAsFactors = FALSE)
+
+# Filter snps_protein_key for matching SeqId and OlinkID pairs based on UniProt
+filtered_key <- snps_protein_key %>%
+    filter(!is.na(UniProt)) %>%
+    distinct(variant_id, SeqId_Soma, OlinkID)
+
+# Loop through each variant_id, SeqId, and OlinkID combination
+for (i in 1:nrow(filtered_key)) {
+  variant_id <- filtered_key[i, "variant_id"]
+  seq_id <- filtered_key[i, "SeqId_Soma"]
+  olink_id <- filtered_key[i, "OlinkID"]
+  
+  # Construct the column names for SNP, Soma, and Olink
+  snp_col <- as.character(variant_id)
+  soma_col <- as.character(seq_id)
+  olink_col <- as.character(olink_id)
+  
+  # Subset data frames using all_of()
+  subset_snp <- snp_data %>% select(IID, all_of(snp_col))
+  subset_soma <- soma %>% select(NWDID, all_of(soma_col))
+  subset_olink <- olink %>% select(NWDID, all_of(olink_col))
+  
+  # Merge data frames on NWDID/IID for Soma and Olink
+  merged_soma <- merge(subset_snp, subset_soma, by.x = "IID", by.y = "NWDID", all.x = TRUE)
+  merged_olink <- merge(subset_snp, subset_olink, by.x = "IID", by.y = "NWDID", all.x = TRUE)
+  
+  # Merge the soma and olink datasets together using the SNP as the common variable
+  merged <- merge(merged_soma, merged_olink, by = c("IID", snp_col), all.x = TRUE)
+  
+  # Filter to ensure we have no NAs in the SNP, Soma, or Olink columns
+  merged <- merged %>%
+    filter(!is.na(get(snp_col))) %>%
+    filter(!is.na(get(soma_col))) %>%
+    filter(!is.na(get(olink_col)))
+  
+  # Perform regression for Soma if we have valid data
+  if (nrow(merged) > 0 && !all(is.na(merged[[soma_col]])) && !all(is.na(merged[[snp_col]]))) {
+    formula_soma <- as.formula(paste0("`", soma_col, "` ~ `", snp_col, "`"))
+    lm_soma <- lm(formula_soma, data = merged)
+    residuals_soma <- residuals(lm_soma)
+    merged$Soma_Residual <- residuals_soma  # Add residuals to the merged data
+  } else {
+    merged$Soma_Residual <- NA  # Set residuals to NA if regression can't be performed
+  }
+  
+  # Perform regression for Olink if we have valid data
+  if (nrow(merged) > 0 && !all(is.na(merged[[olink_col]])) && !all(is.na(merged[[snp_col]]))) {
+    formula_olink <- as.formula(paste0("`", olink_col, "` ~ `", snp_col, "`"))
+    lm_olink <- lm(formula_olink, data = merged)
+    residuals_olink <- residuals(lm_olink)
+    merged$Olink_Residual <- residuals_olink  # Add residuals to the merged data
+  } else {
+    merged$Olink_Residual <- NA  # Set residuals to NA if regression can't be performed
+  }
+  
+  # Create a data frame for the current combination
+  result_df <- data.frame(VariantID = rep(variant_id, nrow(merged)),
+                          SeqID = rep(seq_id, nrow(merged)),
+                          OlinkID = rep(olink_id, nrow(merged)),
+                          Soma_Raw = merged[[soma_col]],  # Raw Soma values
+                          Soma_Residual = merged$Soma_Residual,  # Residual Soma values
+                          Olink_Raw = merged[[olink_col]],  # Raw Olink values
+                          Olink_Residual = merged$Olink_Residual,  # Olink Residuals
+                          IID = merged$IID)  # Store individual IDs
+    
+  # Remove rows where both Soma_Raw and Olink_Raw are NA
+  result_df <- result_df[!(is.na(result_df$Soma_Raw) & is.na(result_df$Olink_Raw)), ]
+  
+  # Append the current result to the final output dataframe
+  output_df <- rbind(output_df, result_df)
+}
+
+# Print the final output dataframe
+print(output_df)
+
+```
+
+```{r}
+covar_so<-soma%>%select(sidno, NWDID, age1c, race1c, bmi1c, SEX, site1c, diabet1, PlateId)
+covar_ol<-olink%>%select(sidno, PlateID)
+
+colnames(covar_so)[colnames(covar_so) == 'PlateId'] <- 'PlateId_soma'
+colnames(covar_ol)[colnames(covar_ol) == 'PlateID'] <- 'PlateId_olink'
+
+covar<-inner_join(covar_so, covar_ol, by="sidno")
+
+# Format Olink plate values
+covar$PlateId_olink <- sub("^Plate_", "", covar$PlateId_olink)
+covar$PlateId_olink<-as.numeric(covar$PlateId_olink)
+
+# Format Soma plate values
+covar$Plate_Number_soma <- sub("^PLT", "", covar$PlateId_soma)
+covar$Plate_Number_soma <- sub("_Rehyb", "", covar$Plate_Number_soma)
+
+covar$Plate_Number_soma<-as.numeric(covar$Plate_Number_soma)
+covar$PlateId_soma<-NULL
+
+colnames(covar)[colnames(covar) == 'Plate_Number_soma'] <- 'Plate_Id_soma'
+
+full_dat<-left_join(output_df, covar,by=c("IID"="NWDID"))
+```
+
+
+
+```{r}
+# Clean up Correlation Results
+correlation_pre_and_post<-output_df%>%group_by(SeqID, OlinkID, VariantID)%>%
+  mutate(correlation_pre_adjustment=cor(Soma_Raw, Olink_Raw))%>%
+  mutate(correlation_post_adjustment=cor(Soma_Residual, Olink_Residual))%>%
+  distinct(VariantID, SeqID, OlinkID, correlation_pre_adjustment, correlation_post_adjustment)%>%
+  ungroup()
+
+
+snps_slim<-snps%>%distinct(soma_lead_variant, SeqId_Soma, cs_id_soma, region_id_soma)
+
+pavs_slim<-snps%>%distinct(soma_lead_variant, SeqId_Soma,OlinkID_Most_Correlated,cs_id_soma, Entrez.Gene.Name, UniProt)
+
+dat<-right_join(snps_slim, correlation_pre_and_post, by=c("soma_lead_variant"="VariantID", "SeqId_Soma"="SeqID"))
+
+```
+
+
+```{r}
+dat<-dat%>%mutate(difference=correlation_post_adjustment-correlation_pre_adjustment)%>%
+  group_by(region_id_soma)%>%
+  mutate(mean_difference_per_region=mean(difference))%>%
+  ungroup()
+
+hist(as.numeric(dat$difference))
+
+
+regions<-regions%>%select(region_id_soma, region_id_olink, overlapping_transpqtl_region, VEP_Genes_in_SomaScan_Region, VEP_Genes_in_Olink_Region, 
+                 Soma_CS_in_Pleiotropic_Region, Olink_CS_in_Pleiotropic_Region, Soma_CS_in_Platform_Specific_Trans_pQTL_Region, 
+                 Olink_CS_in_Platform_Specific_Trans_pQTL_Region,
+                 n_trans_associations_per_region_soma, trans_associations_per_region_soma, 
+                 n_trans_associations_per_region_olink, trans_associations_per_region_olink,
+                 n_cis_associations_per_region_soma, cis_associations_per_region_soma,
+                 n_cis_associations_per_region_olink, cis_associations_per_region_olink
+                 )
+
+dat<-left_join(dat, regions)
+```
+```{r}
+pqtl_dat
+```
+
+
+
+```{r}
+# Change variant id format
+convert_variant_id <- function(variant_id) {
+  parts <- strsplit(variant_id, "_")[[1]]
+  chr <- paste0("chr", parts[1])
+  pos <- parts[2]
+  ref <- parts[3]
+  alt <- parts[4]
+  new_format <- paste(chr, ":", pos, ":", ref, ":", alt, sep = "")
+  return(new_format)
+}
+
+# Apply the function to the variant_id column to convert variant_id format
+dat$soma_lead_variant <- sapply(dat$soma_lead_variant, convert_variant_id)
+
+pqtl_dat<-pqtl_dat%>%select(variant_id, cs_id_soma, cs_id_olink, 
+                  SeqId_Soma, Entrez.Gene.Name, UniProt, 
+                  B_soma, B_SE_soma, PVAL_soma, 
+                  B_olink, B_SE_olink, PVAL_olink, 
+                  MAF_ALL, MAF_AFR:MAF_EUR,MAF_std_dev, MAF_X2, MAF_X2_pvalue)
+
+
+full_results<-inner_join(pqtl_dat, dat, by=c("variant_id"="soma_lead_variant", 
+                                        "cs_id_soma", 
+                                        "SeqId_Soma"))
+
+```
+
+
+```{r}
+write.table(full_results, 
+             file = paste0(output_dir, '/mesa_soma7k_olink3k_full_probes_Somascan_specific_pleiotropic_trans_pQTL_pre_and_post_adjustment.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

@@ -1,0 +1,156 @@
+---
+title: "03_mesa_soma7k_olink3k_assemble_protein_measure_correlation_table"
+author: "J Nicholas"
+date: "2024-10-31"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(broom)
+```
+
+Integrate:
+- ANML correlation (all, per ancestry, and ancestry heterogeneity)
+- non-ANML correlation (all, per ancestry, and ancestry heterogeneity)
+- Reported correlation coefficients (all, per ancestry, and ancestry heterogeneity)
+
+```{r}
+# ANML correlation
+anml<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/interplatform_heterogeneity_by_ancestry/mesa_soma7k_olink3k_correlation_and_heterogeneity_by_ancestry_08232024.txt')
+
+# non-ANML correlation
+non_anml<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/interplatform_heterogeneity_by_ancestry/mesa_soma7k_olink3k_correlation_and_heterogeneity_by_ancestry_NON_ANML.txt')
+
+
+# Fenland correlation
+corr_fen<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/key_tables/fenland_pietzner_soma_olink_correlation_tableS2.csv.gz', sep=",")
+
+# JHS correlation
+corr_jhs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/key_tables/jhs_katz_soma_olink_correlation_tableS2.csv.gz', sep=",")
+
+# ARIC correlation
+corr_aric<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/key_tables/aric_rooney_soma_olink_correlation_tableS3.csv.gz', sep=",")
+
+# deCODE correlation
+corr_dec<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/key_tables/eldjarn_soma_olink_decode_correlations_st6.txt')
+
+
+# Kadoorie Biobank -- could not find eTables online 
+#corr_ckb<-read.delim('', sep=",")
+```
+
+```{r}
+anml<-anml%>%rename(Cross_Ancestry_Heterogeneity_p0.05_SMP = Cross_Ancestry_Heterogeneity_p0.05, 
+             Cross_Ancestry_Heterogeneity_pBonferroni_SMP = Cross_Ancestry_Heterogeneity_pBonferroni, 
+             r_EAS_SMP = r_EAS, 
+             r_EUR_SMP = r_EUR, 
+             r_AFR_SMP = r_AFR, 
+             r_AMR_SMP = r_AMR, 
+             Cross_Ancestry_Q_SMP = Q,
+             p_value_Q_SMP = p_value)
+
+non_anml<-non_anml%>%rename(Cross_Ancestry_Heterogeneity_p0.05_non_SMP = Cross_Ancestry_Heterogeneity_p0.05, 
+             Cross_Ancestry_Heterogeneity_pBonferroni_non_SMP = Cross_Ancestry_Heterogeneity_pBonferroni, 
+             r_EAS_non_SMP = r_EAS, 
+             r_EUR_non_SMP = r_EUR, 
+             r_AFR_non_SMP = r_AFR, 
+             r_AMR_non_SMP = r_AMR, 
+             Cross_Ancestry_Q_non_SMP = Q,
+             p_value_Q_non_SMP = p_value)
+
+non_anml<-non_anml%>%select(SeqId, OlinkID, 
+                  Cross_Ancestry_Heterogeneity_p0.05_non_SMP, Cross_Ancestry_Heterogeneity_pBonferroni_non_SMP, 
+                  r_all_nonSMP:r_AMR_non_SMP,
+                  Cross_Ancestry_Q_non_SMP, p_value_Q_non_SMP)
+
+corr<-full_join(anml, non_anml)
+
+corr
+```
+
+```{r}
+### INTEGRATE FENLAND STUDY CORRELATION
+# Replace 'SeqId' with 'seq.' and '_' with '.'
+corr_fen$SomaScan.SeqID <- gsub("SeqId_", "seq.", corr_fen$SomaScan.SeqID)
+corr_fen$SomaScan.SeqID <- gsub("_", ".", corr_fen$SomaScan.SeqID)
+
+corr_fen<-corr_fen%>%rename(Fenland_Spearman_Correlation_Normalized=`Spearman.correlation.coefficient..normalised.`)%>%
+  rename(Fenland_Spearman_Correlation_Non_Normalized=`Spearman.correlation.coefficient..non.normalised.`, 
+         SeqId=SomaScan.SeqID, 
+         OlinkID_Fenland=OlinkID)%>%
+  select(UniprotID, SeqId, OlinkID_Fenland, Fenland_Spearman_Correlation_Normalized, Fenland_Spearman_Correlation_Non_Normalized)
+
+
+corr<-left_join(corr, corr_fen, by=c("UniProt"="UniprotID", "SeqId"))
+```
+
+
+```{r}
+### INTEGRATE JHS CORRELATION
+
+corr_jhs<-corr_jhs%>%select(SomaId, SomamerId, OlinkID, UniProt.x, r)%>%
+  rename(SomaId_JHS=SomaId, 
+         SeqId_JHS = SomamerId, 
+         UniProt = UniProt.x,
+         JHS_Spearman_Correlation_Normalized=r, 
+         OlinkID_JHS=OlinkID)%>%
+  group_by(UniProt)%>%
+  mutate(SeqId_JHS=toString((SeqId_JHS)))%>%
+  mutate(OlinkID_JHS=toString((OlinkID_JHS)))%>%
+  mutate(JHS_Spearman_Correlation_Normalized=toString((JHS_Spearman_Correlation_Normalized)))%>%
+  ungroup()%>%
+  distinct(UniProt, SeqId_JHS, OlinkID_JHS, JHS_Spearman_Correlation_Normalized)
+
+
+
+corr<-left_join(corr, corr_jhs, by=c("UniProt"))
+
+```
+```{r}
+### INTEGRATE ARIC CORRELATION
+corr_aric$SOMAmer.SeqID <- gsub("SeqId_", "seq.", corr_aric$SOMAmer.SeqID)
+corr_aric$SOMAmer.SeqID <- gsub("_", ".", corr_aric$SOMAmer.SeqID)
+
+corr_aric<-corr_aric%>%group_by(UniprotID)%>%
+  mutate(SeqId_ARIC=toString((SOMAmer.SeqID)))%>%
+  mutate(OlinkID_ARIC=toString((OlinkID)))%>%
+  mutate(ARIC_Spearman_Correlation=toString(Correlation.SomaScan.vs.Olink))%>%
+  distinct(UniprotID, SeqId_ARIC, ARIC_Spearman_Correlation)
+
+corr<-left_join(corr, corr_aric, by=c("UniProt"="UniprotID"))
+```
+
+```{r}
+# Integrate deCODE correlation
+
+# Replace 'SeqId' with 'seq.' and '_' with '.'
+corr_dec$seqid <- gsub("SeqId.", "seq.", corr_dec$seqid)
+corr_dec$seqid <- gsub("-", ".", corr_dec$seqid)
+
+corr_dec<-corr_dec%>%filter(!(seqid=="") & !(oid==""))%>%
+  group_by(uniprot)%>%
+  mutate(SeqId_deCODE=toString(seqid))%>%
+  mutate(OlinkID_deCODE=toString(oid))%>%
+  mutate(deCODE_Spearman_Correlation_SMP=toString(olink_smpnorm_corr))%>%
+  mutate(deCODE_Spearman_Correlation_non_SMP=toString(olink_nonnorm_corr))%>%
+  distinct(uniprot, SeqId_deCODE, OlinkID_deCODE, deCODE_Spearman_Correlation_SMP, deCODE_Spearman_Correlation_non_SMP)%>%
+  ungroup()
+
+corr<-left_join(corr, corr_dec, by=c("UniProt"="uniprot"))
+```
+```{r}
+# Replace completely empty rows with NA values
+corr[apply(corr == "", 1, all), ] <- NA
+```
+
+```{r}
+write.table(corr, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/paper_tables/mesa_soma7k_olink3k_correlation_ANML_and_nonANML_with_ancestry_and_prior_studies_ST1.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

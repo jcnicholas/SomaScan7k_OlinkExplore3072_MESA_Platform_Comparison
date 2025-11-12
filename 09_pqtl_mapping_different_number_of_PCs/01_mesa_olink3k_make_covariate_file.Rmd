@@ -1,0 +1,134 @@
+---
+title: "03_mesa_olink3k_make_covariate_file"
+author: "J Nicholas"
+date: "2024-04-24"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+
+```{r}
+out_dir<-"/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+
+# Specify covariates of interest in this vector. 
+## cis mode will automatically adjust for all covariates specified in this vector.
+## NOTE that batch variable removed in August 2024 run, as this is no longer an issue in updated Olink data
+# Specify covariates of interest using this vector
+covariates <- c(
+  "age1c", "site1c", "sex", 
+  paste0("TOPMED_PC", 1:10),
+  paste0("Prot_PC", 1:100)
+)
+
+# Read in inverse normal transformed proteomic measures
+dat<-read.delim(paste0(out_dir, '/MESA_olink3k_exam1_INVN.txt'))
+
+# Participant list (with TOPMed WGS mapping file denoted sex)
+participants<-read.delim(paste0(out_dir, '/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT1889.txt'))
+
+# Exam 1 Covariates
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+
+# Ancestry PCs 
+topmed_pcs<-read.delim('/proj/yunligrp/dbGAP_topmed/longleaf/dbGaP-12526/88668/topmed-dcc/exchange/phs001368_TOPMed_WGS_CHS_VTE/Combined_Study_Data/Genotypes/freeze.10.encore.resources/freeze.10.pca.txt')
+
+# Protein PCs 
+prot_pcs<-read.delim(paste0(out_dir,'/MESA_olink3k_exam1_proteinPCs.txt'))
+
+
+### PRE-MERGE FORMATTING  ###
+# Format dat
+colnames(dat)[colnames(dat) == 'PlateID'] <- 'plate'
+dat<-dat%>%select('sidno', 'NWDID', 'plate')
+
+colnames(participants)[colnames(participants) == 'SEX'] <- 'sex'
+participants<-participants%>%select('sidno', 'SAMPLE_ID', 'sex')
+
+# Format covar
+covar$dbGaP_Subject_ID<-NULL
+
+# Format topmed_pcs
+# Rename ancestry PC column 
+topmed_pcs <- topmed_pcs %>%
+  rename_with(~ ifelse(startsWith(., "PC"), paste0("TOPMED_", gsub("_AVG", "", .)), .))%>%
+  select(IID, starts_with("TOPMED_"))
+
+
+### MERGE DATASETS TOGETHER  ###
+covar1<-inner_join(participants,  dat, by=c("SAMPLE_ID"="NWDID", "sidno"))
+
+covar1<-inner_join(covar,  covar1, by=c("sidno"))
+
+covar1<-merge(covar1, prot_pcs, by.x="SAMPLE_ID", by.y="NWDID") #1923 
+
+covar1<-merge(covar1, topmed_pcs, by.x="SAMPLE_ID", by.y="IID") #1923 
+
+
+### FILTER TO COVARIATES OF INTEREST -- specified in above vector  ###
+covar1<-covar1%>%select(SAMPLE_ID, any_of(covariates))
+
+
+### FORMAT COVARIATES -- specified in above vector  ###
+
+# Use NWDID as sample identifier column name for consistency with prior runs
+colnames(covar1)[colnames(covar1) == 'SAMPLE_ID'] <- 'NWDID'
+
+# In MESA, female gender is encoded as 0. Encoding sex as 0.
+covar1 <- covar1 %>%
+  mutate(sex = if_else(tolower(sex) == "male", 1, 0))
+
+# Format site so it is not a categorical variable (TensorQTL doesn't want categorical variables)
+covar<-covar1%>%mutate(site_3 = case_when(site1c == "3" ~ 1, TRUE ~ 0),
+         site_4 = case_when(site1c == "4" ~ 1, TRUE ~ 0),
+         site_5 = case_when(site1c == "5" ~ 1, TRUE ~ 0),
+         site_6 = case_when(site1c == "6" ~ 1, TRUE ~ 0),
+         site_7 = case_when(site1c == "7" ~ 1, TRUE ~ 0),
+         site_8 = case_when(site1c == "8" ~ 1, TRUE ~ 0))
+
+# Order participants 
+covar<-arrange(covar,NWDID)
+
+# Get rid of original site column
+covar$site1c<-NULL
+
+# Transpose dataframe 
+covar_t<-t(covar)
+covar_t<-as.data.frame(covar_t)
+
+# Assign the first row as column names
+colnames(covar_t) <- covar_t[1, ]
+
+# Remove the first row
+covar_t <- covar_t[-1, ]
+
+# Make the row names listing the variables a column
+covar_t$X <- rownames(covar_t)
+
+covar<-covar%>%select(NWDID, age1c, sex, starts_with("site"), everything())
+
+covar_t<-covar_t%>%select(X, everything())
+
+# Write the tensorQTL formatted covariate file for use in running cis pQTL script
+write.table(covar_t, 
+              file = paste0(out_dir, '/mesa_olink3k_exam1_covariates_for_cis_tensorqtl_100ProtPCs.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+# Write the un-transposed covariate file for use in generating residuals and running trans pQTL script
+write.table(covar, 
+              file = paste0(out_dir, '/mesa_olink3k_exam1_tensorqtl_covariates_for_trans_tensorqtl_100ProtPCs.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+```
+

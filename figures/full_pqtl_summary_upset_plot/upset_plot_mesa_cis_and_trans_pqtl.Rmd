@@ -1,0 +1,116 @@
+---
+title: "upset_plot_cis_and_trans"
+author: "J Nicholas"
+date: "2024-05-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(UpSetR)
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+library(ggplot2)
+library(ComplexUpset)
+```
+
+```{r}
+# Read data
+cis_summary<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_per_probe_PROTEIN_SUMMARY_cispqtl_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_protein.txt')
+
+trans_summary<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/05_transpqtl_summary/one_probe/mesa_soma7k_olink3k_transpqtl_summary_per_UniProtID_ONEprobe.txt')
+
+
+soma_cis <- cis_summary%>%filter(UniProt_has_cis_pQTL_on_Soma==TRUE)
+
+soma_trans <- trans_summary%>%filter(UniProt_has_trans_pQTL_on_Soma==TRUE)
+
+olink_cis <- cis_summary%>%filter(UniProt_has_cis_pQTL_on_Olink==TRUE)
+
+olink_trans <- trans_summary%>%filter(UniProt_has_trans_pQTL_on_Olink==TRUE)
+
+
+# Create a named list of sets
+listInput <- list(
+  `TranspQTLOlink` = c(olink_trans$UniProt),
+  `TranspQTLSomaScan` = c(soma_trans$UniProt), 
+   `CispQTLOlink` = c(olink_cis$UniProt), 
+  `CispQTLSomaScan` = c(soma_cis$UniProt)) 
+
+upset_matrix <- fromList(listInput)
+
+set_names <- c("CispQTLOlink",
+               "TranspQTLOlink",
+               "CispQTLSomaScan", 
+               "TranspQTLSomaScan", 
+               c("CispQTLSomaScan", "CispQTLOlink"), 
+               c("TranspQTLSomaScan", "TranspQTLOlink"),
+               c("CispQTLOlink", "TranspQTLOlink"), 
+               c("CispQTLSomaScan", "TranspQTLSomaScan"),
+               c("CispQTLSomaScan", "TranspQTLSomaScan", "CispQTLOlink", "TranspQTLOlink"))
+
+
+# Define intersections as character vectors
+intersections <- list(
+  "CispQTLOlink",
+  "TranspQTLOlink",
+  "CispQTLSomaScan",
+  c("CispQTLSomaScan", "CispQTLOlink"),
+  "TranspQTLSomaScan",
+  c("TranspQTLSomaScan", "TranspQTLOlink"),
+  c("CispQTLSomaScan", "TranspQTLSomaScan"),
+  c("CispQTLOlink", "TranspQTLOlink"),
+  c("CispQTLSomaScan", "TranspQTLSomaScan", "CispQTLOlink", "TranspQTLOlink")
+)
+
+# Define intersections as character vectors
+intersections <- list(
+  "CispQTLOlink",
+  "TranspQTLOlink",
+  "CispQTLSomaScan",
+  c("CispQTLSomaScan", "CispQTLOlink"),
+  "TranspQTLSomaScan",
+  c("TranspQTLSomaScan", "TranspQTLOlink"),
+  c("CispQTLSomaScan", "TranspQTLSomaScan"),
+  c("CispQTLOlink", "TranspQTLOlink"),
+  c("CispQTLSomaScan", "TranspQTLSomaScan", "CispQTLOlink", "TranspQTLOlink")
+)
+
+# Open PDF graphics device
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/upset_plot_full_pqtl_summary/mesa_soma7k_olink3k_cis_and_trans_upset_plot_complxupset_inclusiveinteractions_12232024.pdf", width = 10, height = 8)  # Adjust width and height as needed
+
+# Create the upset plot with custom intersections and no set size bar
+upset_plot <- ComplexUpset::upset(
+  upset_matrix,
+  intersect = names(listInput),
+  min_size = 10,
+  mode = "intersect",
+  intersections = intersections,
+  set_sizes = FALSE,  # Remove set size bar
+  matrix = intersection_matrix(
+    geom = geom_point(size = 3),
+    segment = geom_segment(),
+    outline_color = list(active = "black", inactive = "grey70")
+  ),
+  base_annotations = list(
+    'Intersection size' = (
+      intersection_size(
+        mode = "inclusive_intersection",
+        text = list(vjust = -1.5)  # Increase vjust to move the label further above the bars
+      )
+    )
+  )
+)
+
+# Print the plot
+print(upset_plot)
+
+dev.off()
+```
+
+
+
+
+
+
+

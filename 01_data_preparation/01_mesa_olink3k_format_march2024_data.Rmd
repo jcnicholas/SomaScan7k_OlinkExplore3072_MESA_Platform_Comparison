@@ -1,0 +1,58 @@
+---
+title: "mesa_olink3k_format_fixed_data"
+author: "J Nicholas"
+date: "2024-03-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+GOALS OF THIS SCRIPT: 
+- Combine data / mapping files to merge TOPMed participant IDs with Olink sample IDs
+- Split data by exam 
+- Get data in standardized formats (rows = individual IDs, columns = protein IDs)
+
+
+
+```{r}
+# Mapping file with SampleID, PlateID, sidno, TOPMID, Exam, NWDID
+map<-read.delim('/proj/raffieldlab/projects/JHS/pQTL_summary_stats/MetaAnalysis_Olink3k_JHS_MESA_02192024/olink_protein_data/MESA_olink3k_mapping_plate_1_72_TOMID_NWDID_Timepoint_02282024.csv', sep=",") 
+
+# Sample data with sample IDs 
+dat<-read.delim('/proj/raffieldlab/projects/JHS/pQTL_summary_stats/MetaAnalysis_Olink3k_JHS_MESA_02192024/olink_protein_data/MESA_olink3k_smp_intensity_raw_plate_1_72_02262024.csv', sep=",") 
+
+# Plate IDs for sample data
+plate<-read.delim('/proj/raffieldlab/projects/JHS/pQTL_summary_stats/MetaAnalysis_Olink3k_JHS_MESA_02192024/olink_protein_data/MESA_olink3k_mapping_smp_plate.csv', sep=",") 
+```
+
+
+```{r}
+# Join IDs in 
+dat<-left_join(map, dat)
+dat$SampleID<-NULL
+dat$TOP_ID<-NULL
+
+table(dat$Exam.Yr)
+
+dat<-dat%>%select(TOM_ID, sidno, PlateID, 
+                  Exam.Yr, NWDID, everything())
+
+# Subset data by exam
+dat1<-dat%>%subset(Exam.Yr=="BL")  
+```
+
+
+```{r}
+write.table(dat1, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/olink3k/corrected_march2024/mesa_olink3k_exam1_n2139_mar2024_data_untransformed_formatted_07102024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

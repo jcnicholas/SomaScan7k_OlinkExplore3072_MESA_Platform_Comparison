@@ -1,0 +1,1437 @@
+Error: the required database file /nas/longleaf/apps/annovar/20200609/annovar/humandb/hg38_ensGene.txt does not exist.
+Exception in thread "main" java.io.FileNotFoundException: /nas/longleaf/apps/annovar/20200609/annovar/humandb/hg38_ensGene.txt (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at WGSA06_ANNOVAR_Ensembl_summary5_2.main(WGSA06_ANNOVAR_Ensembl_summary5_2.java:128)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.ensGene.ensembl.summary': No such file or directory
+gzip: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.ensembl.summary: No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.ensembl.summary.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at row_compress_commandline5.main(row_compress_commandline5.java:59)
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.ensembl.summary.gz.rowcompressed.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at WGSAprogram29_ANNOVAR_summary_rowcompressed_summary_commandline.main(WGSAprogram29_ANNOVAR_summary_rowcompressed_summary_commandline.java:67)
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.ensembl.summary.gz.rowcompressed.gz.summary.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at add_annotation_based_on_chr_pos_ref_alt_commandline.main(add_annotation_based_on_chr_pos_ref_alt_commandline.java:232)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.addanno.gz': No such file or directory
+Error: the required database file /nas/longleaf/apps/annovar/20200609/annovar/humandb/hg38_refGene.txt does not exist.
+Exception in thread "main" java.io.FileNotFoundException: /nas/longleaf/apps/annovar/20200609/annovar/humandb/hg38_refGene.txt (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at WGSA06_ANNOVAR_RefSeq_summary5_2.main(WGSA06_ANNOVAR_RefSeq_summary5_2.java:124)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.refGene.refseq.summary': No such file or directory
+gzip: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.refseq.summary: No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.refseq.summary.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at row_compress_commandline5.main(row_compress_commandline5.java:59)
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.ANNOVAR.refseq.summary.gz.rowcompressed.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at WGSAprogram29_ANNOVAR_summary_rowcompressed_summary_commandline.main(WGSAprogram29_ANNOVAR_summary_rowcompressed_summary_commandline.java:67)
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.37.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_annotation_based_on_chr_pos_ref_alt_commandline.main(add_annotation_based_on_chr_pos_ref_alt_commandline.java:203)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.37.gz.addanno.gz': No such file or directory
+00:00:00	SnpEff version SnpEff 4.3t (build 2017-11-24 10:18), by Pablo Cingolani
+00:00:00	Command: 'ann'
+00:00:00	Reading configuration file 'snpEff.config'. Genome: 'GRCh38.86'
+00:00:00	Reading config file: /work/users/j/n/jnichol/snpEff.config
+00:00:00	Reading config file: /work/users/j/n/jnichol/snpeff/snpEff/snpEff.config
+00:00:01	done
+00:00:01	Reading database for genome version 'GRCh38.86' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/snpEffectPredictor.bin' (this might take a while)
+00:00:21	done
+00:00:21	Reading NextProt database from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/nextProt.bin'
+00:00:24	NextProt database: 652574 markers loaded.
+00:00:24	Adding transcript info to NextProt markers.
+00:00:25	NextProt database: 652574 markers added.
+00:00:25	Loading PWMs from : /work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/pwms.bin
+00:00:25	Loading Motifs from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/motif.bin'
+00:00:26		Motif database: 511011 markers loaded.
+00:00:26	Loading interactions from : /work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/interactions.bin
+00:00:36		Interactions: 1793688 added, 0 skipped.
+00:00:36	Building interval forest
+00:00:49	done.
+00:00:49	Genome stats :
+#-----------------------------------------------
+# Genome name                : 'Homo_sapiens'
+# Genome version             : 'GRCh38.86'
+# Genome ID                  : 'GRCh38.86[0]'
+# Has protein coding info    : true
+# Has Tr. Support Level info : true
+# Genes                      : 58051
+# Protein coding genes       : 20423
+#-----------------------------------------------
+# Transcripts                : 198002
+# Avg. transcripts per gene  : 3.41
+# TSL transcripts            : 166906
+#-----------------------------------------------
+# Checked transcripts        : 
+#               AA sequences :      0 ( 0.00% )
+#              DNA sequences : 163038 ( 82.34% )
+#-----------------------------------------------
+# Protein coding transcripts : 94384
+#              Length errors :  13357 ( 14.15% )
+#  STOP codons in CDS errors :     51 ( 0.05% )
+#         START codon errors :  11250 ( 11.92% )
+#        STOP codon warnings :   7169 ( 7.60% )
+#              UTR sequences :  91549 ( 46.24% )
+#               Total Errors :  23099 ( 24.47% )
+#-----------------------------------------------
+# Cds                        : 704604
+# Exons                      : 1182163
+# Exons with sequence        : 1182163
+# Exons without sequence     : 0
+# Avg. exons per transcript  : 5.97
+# WARNING!                   : Mitochondrion chromosome 'MT' does not have a mitochondrion codon table (codon table = 'Standard'). You should update the config file.
+#-----------------------------------------------
+# Number of chromosomes      : 524
+# Chromosomes                : Format 'chromo_name size codon_table'
+#		'HSCHR1_2_CTG3'	248975002	Standard
+#		'HSCHR1_1_CTG31'	248973653	Standard
+#		'HSCHR1_2_CTG31'	248971826	Standard
+#		'HSCHR1_1_CTG3'	248968406	Standard
+#		'HSCHR1_3_CTG31'	248967909	Standard
+#		'HSCHR1_4_CTG3'	248963886	Standard
+#		'HSCHR1_2_CTG32_1'	248962488	Standard
+#		'HSCHR1_3_CTG3'	248961700	Standard
+#		'HSCHR1_1_CTG11'	248961539	Standard
+#		'HSCHR1_3_CTG32_1'	248960761	Standard
+#		'HSCHR1_5_CTG32_1'	248960213	Standard
+#		'HSCHR1_1_CTG32_1'	248960143	Standard
+#		'HG1832_PATCH'	248959779	Standard
+#		'HG2095_PATCH'	248959131	Standard
+#		'HSCHR1_ALT2_1_CTG32_1'	248958866	Standard
+#		'HSCHR1_4_CTG32_1'	248958766	Standard
+#		'HG2104_PATCH'	248958259	Standard
+#		'HG986_PATCH'	248956639	Standard
+#		'1'	248956422	Standard
+#		'HG2058_PATCH'	248956422	Standard
+#		'HSCHR1_4_CTG31'	248955631	Standard
+#		'HG1342_HG2282_PATCH'	248929249	Standard
+#		'HSCHR1_5_CTG3'	248926662	Standard
+#		'HG2290_PATCH'	242235269	Standard
+#		'HSCHR2_2_CTG7'	242223512	Standard
+#		'HSCHR2_1_CTG7_2'	242210518	Standard
+#		'HSCHR2_5_CTG7_2'	242199685	Standard
+#		'HSCHR2_2_CTG7_2'	242199609	Standard
+#		'HSCHR2_1_CTG5'	242199562	Standard
+#		'HSCHR2_1_CTG15'	242198904	Standard
+#		'HSCHR2_2_CTG15'	242198544	Standard
+#		'HSCHR2_2_CTG1'	242198346	Standard
+#		'HSCHR2_6_CTG7_2'	242198149	Standard
+#		'HSCHR2_4_CTG7_2'	242196589	Standard
+#		'HSCHR2_3_CTG1'	242195626	Standard
+#		'HSCHR2_1_CTG1'	242194896	Standard
+#		'HSCHR2_3_CTG7_2'	242194557	Standard
+#		'HSCHR2_3_CTG15'	242194292	Standard
+#		'HSCHR2_1_CTG7'	242193540	Standard
+#		'HG2233_PATCH'	242193535	Standard
+#		'2'	242193529	Standard
+#		'HG2232_PATCH'	242193529	Standard
+#		'HSCHR2_4_CTG1'	242191076	Standard
+#		'HSCHR3_1_CTG2_1'	198306097	Standard
+#		'HSCHR3_1_CTG3'	198302882	Standard
+#		'HSCHR3_4_CTG2_1'	198301383	Standard
+#		'HSCHR3_5_CTG2_1'	198300594	Standard
+#		'HSCHR3_3_CTG2_1'	198300421	Standard
+#		'HSCHR3_3_CTG1'	198300110	Standard
+#		'HSCHR3_2_CTG2_1'	198298736	Standard
+#		'HSCHR3_1_CTG1'	198297480	Standard
+#		'HSCHR3_2_CTG3'	198296961	Standard
+#		'HSCHR3_4_CTG3'	198296867	Standard
+#		'HG2022_PATCH'	198295941	Standard
+#		'HSCHR3_8_CTG3'	198295934	Standard
+#		'HG126_PATCH'	198295908	Standard
+#		'HG2235_PATCH'	198295655	Standard
+#		'3'	198295559	Standard
+#		'HG2066_PATCH'	198295555	Standard
+#		'HSCHR3_6_CTG3'	198294921	Standard
+#		'HSCHR3_7_CTG3'	198294497	Standard
+#		'HSCHR3_5_CTG3'	198293785	Standard
+#		'HSCHR3_3_CTG3'	198293223	Standard
+#		'HSCHR3_9_CTG3'	198291952	Standard
+#		'HG2237_PATCH'	198290329	Standard
+#		'HSCHR4_11_CTG12'	190233769	Standard
+#		'HSCHR4_1_CTG12'	190227204	Standard
+#		'HSCHR4_7_CTG12'	190225141	Standard
+#		'HSCHR4_1_CTG6'	190224838	Standard
+#		'HSCHR4_1_CTG4'	190221757	Standard
+#		'HSCHR4_4_CTG12'	190220704	Standard
+#		'HSCHR4_5_CTG12'	190219562	Standard
+#		'HSCHR4_9_CTG12'	190219005	Standard
+#		'HSCHR4_1_CTG8_1'	190218838	Standard
+#		'HSCHR4_6_CTG12'	190218533	Standard
+#		'HSCHR4_8_CTG12'	190218480	Standard
+#		'HSCHR4_3_CTG12'	190218028	Standard
+#		'HSCHR4_2_CTG4'	190217898	Standard
+#		'4'	190214555	Standard
+#		'HSCHR4_2_CTG12'	190206797	Standard
+#		'HG2023_PATCH'	190147504	Standard
+#		'HSCHR4_1_CTG9'	190096932	Standard
+#		'HSCHR5_1_CTG1'	181558402	Standard
+#		'HSCHR5_3_CTG1_1'	181554865	Standard
+#		'HSCHR5_2_CTG1'	181547139	Standard
+#		'HSCHR5_4_CTG1_1'	181546281	Standard
+#		'HSCHR5_7_CTG1'	181544732	Standard
+#		'HSCHR5_1_CTG5'	181543736	Standard
+#		'HSCHR5_3_CTG1'	181542495	Standard
+#		'HSCHR5_2_CTG5'	181542206	Standard
+#		'HSCHR5_6_CTG1'	181540245	Standard
+#		'HSCHR5_5_CTG1'	181539933	Standard
+#		'HSCHR5_3_CTG5'	181538569	Standard
+#		'5'	181538259	Standard
+#		'HSCHR5_4_CTG1'	181537434	Standard
+#		'HSCHR5_1_CTG1_1'	180863570	Standard
+#		'HSCHR5_2_CTG1_1'	180753562	Standard
+#		'HSCHR6_MHC_MCF_CTG1'	170976334	Standard
+#		'HSCHR6_MHC_MANN_CTG1'	170959829	Standard
+#		'HSCHR6_MHC_SSTO_CTG1'	170946136	Standard
+#		'HSCHR6_MHC_APD_CTG1'	170845044	Standard
+#		'HSCHR6_1_CTG3'	170836231	Standard
+#		'HSCHR6_1_CTG2'	170833811	Standard
+#		'HSCHR6_1_CTG6'	170818797	Standard
+#		'HG2072_PATCH'	170816182	Standard
+#		'HSCHR6_1_CTG9'	170815583	Standard
+#		'HSCHR6_1_CTG5'	170815302	Standard
+#		'HSCHR6_8_CTG1'	170813052	Standard
+#		'HSCHR6_1_CTG7'	170812567	Standard
+#		'HG2128_PATCH'	170811684	Standard
+#		'HSCHR6_1_CTG10'	170810830	Standard
+#		'HSCHR6_1_CTG8'	170810115	Standard
+#		'HSCHR6_1_CTG4'	170808607	Standard
+#		'6'	170805979	Standard
+#		'HSCHR6_MHC_DBB_CTG1'	170783898	Standard
+#		'HG1651_PATCH'	170779650	Standard
+#		'HSCHR6_MHC_QBL_CTG1'	170734801	Standard
+#		'HSCHR6_MHC_COX_CTG1'	170727598	Standard
+#		'HSCHR7_2_CTG6'	159407160	Standard
+#		'HSCHR7_1_CTG6'	159351981	Standard
+#		'HSCHR7_2_CTG7'	159349352	Standard
+#		'HSCHR7_1_CTG1'	159349278	Standard
+#		'HSCHR7_1_CTG4_4'	159348604	Standard
+#		'HSCHR7_2_CTG1'	159348294	Standard
+#		'HSCHR7_1_CTG7'	159346281	Standard
+#		'7'	159345973	Standard
+#		'HG2239_PATCH'	159345319	Standard
+#		'HSCHR7_3_CTG6'	159344441	Standard
+#		'HSCHR7_2_CTG4_4'	159333789	Standard
+#		'HSCHRX_2_CTG12'	156053172	Standard
+#		'HSCHRX_1_CTG3'	156043585	Standard
+#		'X'	156040895	Standard
+#		'HSCHRX_2_CTG3'	156039875	Standard
+#		'HSCHR8_1_CTG6'	145150400	Standard
+#		'HSCHR8_5_CTG7'	145144538	Standard
+#		'HSCHR8_4_CTG7'	145143933	Standard
+#		'HSCHR8_1_CTG7'	145142033	Standard
+#		'HSCHR8_2_CTG7'	145141868	Standard
+#		'HSCHR8_6_CTG7'	145141837	Standard
+#		'HSCHR8_2_CTG1'	145141567	Standard
+#		'HSCHR8_4_CTG1'	145141010	Standard
+#		'8'	145138636	Standard
+#		'HSCHR8_7_CTG1'	145138198	Standard
+#		'HSCHR8_5_CTG1'	145137619	Standard
+#		'HSCHR8_6_CTG1'	145136257	Standard
+#		'HSCHR8_3_CTG1'	145130612	Standard
+#		'HSCHR8_3_CTG7'	145125643	Standard
+#		'HSCHR8_1_CTG1'	145124952	Standard
+#		'HSCHR8_8_CTG1'	145123326	Standard
+#		'HSCHR8_9_CTG1'	144983589	Standard
+#		'HSCHR9_1_CTG1'	138409529	Standard
+#		'HSCHR9_1_CTG4'	138405815	Standard
+#		'HSCHR9_1_CTG5'	138404305	Standard
+#		'HSCHR9_1_CTG2'	138402913	Standard
+#		'HSCHR9_1_CTG3'	138400797	Standard
+#		'HSCHR9_1_CTG6'	138399532	Standard
+#		'HSCHR9_1_CTG7'	138399111	Standard
+#		'HG2030_PATCH'	138394865	Standard
+#		'9'	138394717	Standard
+#		'HG151_NOVEL_TEST'	135097696	Standard
+#		'HSCHR11_1_CTG5'	135097255	Standard
+#		'HSCHR11_1_CTG1_2'	135096748	Standard
+#		'HG142_HG150_NOVEL_TEST'	135094228	Standard
+#		'HSCHR11_2_CTG1'	135093444	Standard
+#		'HSCHR11_1_CTG1_1'	135092355	Standard
+#		'HSCHR11_1_CTG6'	135092332	Standard
+#		'HSCHR11_3_CTG1'	135092180	Standard
+#		'HG2116_PATCH'	135090698	Standard
+#		'HSCHR11_1_CTG3'	135090275	Standard
+#		'HG107_PATCH'	135088590	Standard
+#		'HSCHR11_1_CTG8'	135088433	Standard
+#		'11'	135086622	Standard
+#		'HG2217_PATCH'	135086621	Standard
+#		'HSCHR11_1_CTG7'	135085484	Standard
+#		'HSCHR11_2_CTG1_1'	135083841	Standard
+#		'HSCHR11_1_CTG2'	135083598	Standard
+#		'HSCHR10_1_CTG1'	133844722	Standard
+#		'HSCHR10_1_CTG4'	133815819	Standard
+#		'HSCHR10_1_CTG2'	133813485	Standard
+#		'HSCHR10_1_CTG6'	133801239	Standard
+#		'HG2191_PATCH'	133799479	Standard
+#		'HG2244_HG2245_PATCH'	133797425	Standard
+#		'10'	133797422	Standard
+#		'HG2334_PATCH'	133797389	Standard
+#		'HG2242_HG2243_PATCH'	133797297	Standard
+#		'HG2241_PATCH'	133792722	Standard
+#		'HSCHR10_1_CTG3'	133783218	Standard
+#		'HSCHR12_2_CTG2'	133307257	Standard
+#		'HSCHR12_7_CTG2_1'	133289478	Standard
+#		'HSCHR12_1_CTG2_1'	133284468	Standard
+#		'HSCHR12_2_CTG2_1'	133282358	Standard
+#		'HSCHR12_2_CTG1'	133282237	Standard
+#		'HSCHR12_3_CTG2_1'	133281486	Standard
+#		'HSCHR12_1_CTG2'	133281368	Standard
+#		'HSCHR12_4_CTG2_1'	133281351	Standard
+#		'HSCHR12_5_CTG2_1'	133279478	Standard
+#		'HSCHR12_1_CTG1'	133279324	Standard
+#		'HSCHR12_4_CTG2'	133277582	Standard
+#		'HSCHR12_6_CTG2_1'	133275361	Standard
+#		'HG1362_PATCH'	133275314	Standard
+#		'12'	133275309	Standard
+#		'HSCHR12_5_CTG2'	133275237	Standard
+#		'HG23_PATCH'	133275184	Standard
+#		'HG2063_PATCH'	133275140	Standard
+#		'HG2247_PATCH'	133274000	Standard
+#		'HSCHR12_3_CTG2'	133271566	Standard
+#		'HG2291_PATCH'	114534236	Standard
+#		'HG2216_PATCH'	114376428	Standard
+#		'HSCHR13_1_CTG7'	114374491	Standard
+#		'HSCHR13_1_CTG3'	114370226	Standard
+#		'HSCHR13_1_CTG8'	114368996	Standard
+#		'HSCHR13_1_CTG4'	114368332	Standard
+#		'HSCHR13_1_CTG2'	114368315	Standard
+#		'HSCHR13_1_CTG6'	114367169	Standard
+#		'HSCHR13_1_CTG5'	114365350	Standard
+#		'13'	114364328	Standard
+#		'HG2249_PATCH'	114364211	Standard
+#		'HG2288_HG2289_PATCH'	114360394	Standard
+#		'HSCHR13_1_CTG1'	114348172	Standard
+#		'HSCHR14_3_CTG1'	107067894	Standard
+#		'HSCHR14_2_CTG1'	107050862	Standard
+#		'HSCHR14_1_CTG1'	107047377	Standard
+#		'HSCHR14_7_CTG1'	107045728	Standard
+#		'14'	107043718	Standard
+#		'HSCHR15_4_CTG8'	102071387	Standard
+#		'HSCHR15_5_CTG8'	102070278	Standard
+#		'HSCHR15_2_CTG8'	102003326	Standard
+#		'HSCHR15_1_CTG8'	102002809	Standard
+#		'HSCHR15_3_CTG8'	101999716	Standard
+#		'HSCHR15_1_CTG1'	101998275	Standard
+#		'HSCHR15_2_CTG3'	101995966	Standard
+#		'HSCHR15_1_CTG3'	101994657	Standard
+#		'HSCHR15_3_CTG3'	101993763	Standard
+#		'15'	101991189	Standard
+#		'HSCHR15_6_CTG8'	101521929	Standard
+#		'HSCHR16_1_CTG1'	90426449	Standard
+#		'HSCHR16_3_CTG3_1'	90346170	Standard
+#		'HSCHR16_5_CTG1'	90344275	Standard
+#		'HSCHR16_2_CTG3_1'	90343477	Standard
+#		'HSCHR16_4_CTG3_1'	90343133	Standard
+#		'HSCHR16_CTG2'	90341867	Standard
+#		'HSCHR16_4_CTG1'	90340369	Standard
+#		'HSCHR16_3_CTG1'	90340304	Standard
+#		'16'	90338345	Standard
+#		'HSCHR16_1_CTG3_1'	90335239	Standard
+#		'HSCHR17_1_CTG5'	83552665	Standard
+#		'HSCHR17_10_CTG4'	83359087	Standard
+#		'HSCHR17_1_CTG1'	83290495	Standard
+#		'HSCHR17_3_CTG4'	83269063	Standard
+#		'HSCHR17_1_CTG4'	83264766	Standard
+#		'HSCHR17_9_CTG4'	83263791	Standard
+#		'HSCHR17_2_CTG4'	83263494	Standard
+#		'HSCHR17_2_CTG1'	83259496	Standard
+#		'HSCHR17_8_CTG4'	83258474	Standard
+#		'HSCHR17_3_CTG2'	83258211	Standard
+#		'HSCHR17_4_CTG4'	83257896	Standard
+#		'17'	83257441	Standard
+#		'HSCHR17_1_CTG2'	83256362	Standard
+#		'HSCHR17_1_CTG9'	83255504	Standard
+#		'HSCHR17_5_CTG4'	83247119	Standard
+#		'HSCHR17_6_CTG4'	83246071	Standard
+#		'HSCHR17_2_CTG2'	83160220	Standard
+#		'HSCHR17_2_CTG5'	83086355	Standard
+#		'HSCHR17_7_CTG4'	83058228	Standard
+#		'HSCHR18_2_CTG2'	80442734	Standard
+#		'HSCHR18_1_CTG2'	80386177	Standard
+#		'HSCHR18_1_CTG2_1'	80382671	Standard
+#		'HSCHR18_1_CTG1_1'	80380517	Standard
+#		'HSCHR18_2_CTG1_1'	80379367	Standard
+#		'HSCHR18_3_CTG2_1'	80379039	Standard
+#		'HSCHR18_5_CTG1_1'	80378965	Standard
+#		'HSCHR18_2_CTG2_1'	80378720	Standard
+#		'HSCHR18_4_CTG1_1'	80378406	Standard
+#		'HG2213_PATCH'	80377536	Standard
+#		'HSCHR18_ALT2_CTG2_1'	80376883	Standard
+#		'HSCHR18_ALT21_CTG2_1'	80376343	Standard
+#		'18'	80373285	Standard
+#		'HSCHR20_1_CTG1'	64450183	Standard
+#		'HSCHR20_1_CTG3'	64447812	Standard
+#		'HSCHR20_1_CTG4'	64446453	Standard
+#		'20'	64444167	Standard
+#		'HSCHR20_1_CTG2'	64441059	Standard
+#		'HSCHR19KIR_FH15_B_HAP_CTG3_1'	58689284	Standard
+#		'HSCHR19KIR_FH05_B_HAP_CTG3_1'	58689016	Standard
+#		'HSCHR19KIR_FH13_BA2_HAP_CTG3_1'	58662330	Standard
+#		'HSCHR19KIR_RSH_BA2_HAP_CTG3_1'	58662237	Standard
+#		'HSCHR19KIR_G248_BA2_HAP_CTG3_1'	58661364	Standard
+#		'HSCHR19LRC_LRC_J_CTG3_1'	58650772	Standard
+#		'HSCHR19KIR_FH08_BAX_HAP_CTG3_1'	58647709	Standard
+#		'HSCHR19KIR_GRC212_AB_HAP_CTG3_1'	58644315	Standard
+#		'HG2021_PATCH'	58632883	Standard
+#		'HSCHR19KIR_LUCE_BDEL_HAP_CTG3_1'	58631446	Standard
+#		'HSCHR19KIR_RP5_B_HAP_CTG3_1'	58631402	Standard
+#		'HSCHR19KIR_T7526_BDEL_HAP_CTG3_1'	58631206	Standard
+#		'HSCHR19_2_CTG2'	58627095	Standard
+#		'HSCHR19_3_CTG3_1'	58625958	Standard
+#		'HSCHR19_3_CTG2'	58625823	Standard
+#		'HSCHR19_4_CTG3_1'	58625731	Standard
+#		'HSCHR19LRC_LRC_S_CTG3_1'	58625321	Standard
+#		'HSCHR19_1_CTG3_1'	58624789	Standard
+#		'HSCHR19_1_CTG2'	58624032	Standard
+#		'HSCHR19LRC_LRC_I_CTG3_1'	58623235	Standard
+#		'HSCHR19_4_CTG2'	58619803	Standard
+#		'HSCHR19_5_CTG2'	58619095	Standard
+#		'HSCHR19_2_CTG3_1'	58618601	Standard
+#		'HSCHR19KIR_ABC08_AB_HAP_C_P_CTG3_1'	58618008	Standard
+#		'HSCHR19KIR_FH08_A_HAP_CTG3_1'	58617658	Standard
+#		'HG26_PATCH'	58617652	Standard
+#		'HSCHR19KIR_G248_A_HAP_CTG3_1'	58617652	Standard
+#		'HSCHR19KIR_ABC08_AB_HAP_T_P_CTG3_1'	58617636	Standard
+#		'HSCHR19KIR_LUCE_A_HAP_CTG3_1'	58617634	Standard
+#		'HSCHR19KIR_ABC08_A1_HAP_CTG3_1'	58617625	Standard
+#		'19'	58617616	Standard
+#		'HSCHR19KIR_RSH_A_HAP_CTG3_1'	58617616	Standard
+#		'HSCHR19KIR_G085_A_HAP_CTG3_1'	58617601	Standard
+#		'HSCHR19KIR_T7526_A_HAP_CTG3_1'	58617601	Standard
+#		'HSCHR19KIR_FH06_A_HAP_CTG3_1'	58617587	Standard
+#		'HSCHR19KIR_FH15_A_HAP_CTG3_1'	58617473	Standard
+#		'HSCHR19KIR_FH05_A_HAP_CTG3_1'	58616795	Standard
+#		'HSCHR19KIR_FH13_A_HAP_CTG3_1'	58616725	Standard
+#		'HSCHR19KIR_FH06_BA1_HAP_CTG3_1'	58603994	Standard
+#		'HSCHR19KIR_G085_BA1_HAP_CTG3_1'	58603800	Standard
+#		'HSCHR19KIR_GRC212_BA1_HAP_CTG3_1'	58602595	Standard
+#		'HSCHR19LRC_LRC_T_CTG3_1'	58561614	Standard
+#		'HSCHR19LRC_COX1_CTG3_1'	58546647	Standard
+#		'HSCHR19LRC_PGF1_CTG3_1'	58546031	Standard
+#		'HSCHR19LRC_PGF2_CTG3_1'	58355410	Standard
+#		'HSCHR19LRC_COX2_CTG3_1'	58288451	Standard
+#		'HG2062_PATCH'	57262172	Standard
+#		'Y'	57227415	Standard
+#		'HSCHR22_1_CTG7'	50872732	Standard
+#		'HSCHR22_7_CTG1'	50845852	Standard
+#		'HSCHR22_1_CTG6'	50842710	Standard
+#		'HSCHR22_5_CTG1'	50832153	Standard
+#		'HSCHR22_8_CTG1'	50832130	Standard
+#		'HSCHR22_2_CTG1'	50830603	Standard
+#		'HSCHR22_1_CTG3'	50827573	Standard
+#		'HSCHR22_1_CTG4'	50824699	Standard
+#		'HSCHR22_1_CTG5'	50821308	Standard
+#		'HG1311_PATCH'	50818486	Standard
+#		'22'	50818468	Standard
+#		'HSCHR22_3_CTG1'	50818468	Standard
+#		'HSCHR22_6_CTG1'	50815919	Standard
+#		'HSCHR22_1_CTG1'	50806372	Standard
+#		'HSCHR22_4_CTG1'	50806321	Standard
+#		'HSCHR22_1_CTG2'	50788525	Standard
+#		'HSCHR21_1_CTG1_1'	46722569	Standard
+#		'HSCHR21_4_CTG1_1'	46719541	Standard
+#		'HSCHR21_2_CTG1_1'	46716685	Standard
+#		'HSCHR21_3_CTG1_1'	46715777	Standard
+#		'HSCHR21_6_CTG1_1'	46713516	Standard
+#		'HSCHR21_8_CTG1_1'	46713185	Standard
+#		'HSCHR21_5_CTG2'	46712294	Standard
+#		'21'	46709983	Standard
+#		'KI270728.1'	1872759	Standard
+#		'KI270727.1'	448248	Standard
+#		'KI270442.1'	392061	Standard
+#		'KI270729.1'	280839	Standard
+#		'GL000225.1'	211173	Standard
+#		'KI270743.1'	210658	Standard
+#		'GL000008.2'	209709	Standard
+#		'GL000009.2'	201709	Standard
+#		'KI270747.1'	198735	Standard
+#		'KI270722.1'	194050	Standard
+#		'GL000194.1'	191469	Standard
+#		'KI270742.1'	186739	Standard
+#		'GL000205.2'	185591	Standard
+#		'GL000195.1'	182896	Standard
+#		'KI270736.1'	181920	Standard
+#		'KI270733.1'	179772	Standard
+#		'GL000224.1'	179693	Standard
+#		'GL000219.1'	179198	Standard
+#		'KI270719.1'	176845	Standard
+#		'GL000216.2'	176608	Standard
+#		'KI270712.1'	176043	Standard
+#		'KI270706.1'	175055	Standard
+#		'KI270725.1'	172810	Standard
+#		'KI270744.1'	168472	Standard
+#		'KI270734.1'	165050	Standard
+#		'GL000213.1'	164239	Standard
+#		'GL000220.1'	161802	Standard
+#		'KI270715.1'	161471	Standard
+#		'GL000218.1'	161147	Standard
+#		'KI270749.1'	158759	Standard
+#		'KI270741.1'	157432	Standard
+#		'GL000221.1'	155397	Standard
+#		'KI270716.1'	153799	Standard
+#		'KI270731.1'	150754	Standard
+#		'KI270751.1'	150742	Standard
+#		'KI270750.1'	148850	Standard
+#		'KI270519.1'	138126	Standard
+#		'GL000214.1'	137718	Standard
+#		'KI270708.1'	127682	Standard
+#		'KI270730.1'	112551	Standard
+#		'KI270438.1'	112505	Standard
+#		'KI270737.1'	103838	Standard
+#		'KI270721.1'	100316	Standard
+#		'KI270738.1'	99375	Standard
+#		'KI270748.1'	93321	Standard
+#		'KI270435.1'	92983	Standard
+#		'GL000208.1'	92689	Standard
+#		'KI270538.1'	91309	Standard
+#		'KI270756.1'	79590	Standard
+#		'KI270739.1'	73985	Standard
+#		'KI270757.1'	71251	Standard
+#		'KI270709.1'	66860	Standard
+#		'KI270746.1'	66486	Standard
+#		'KI270753.1'	62944	Standard
+#		'KI270589.1'	44474	Standard
+#		'KI270726.1'	43739	Standard
+#		'KI270735.1'	42811	Standard
+#		'KI270711.1'	42210	Standard
+#		'KI270745.1'	41891	Standard
+#		'KI270714.1'	41717	Standard
+#		'KI270732.1'	41543	Standard
+#		'KI270713.1'	40745	Standard
+#		'KI270754.1'	40191	Standard
+#		'KI270710.1'	40176	Standard
+#		'KI270717.1'	40062	Standard
+#		'KI270724.1'	39555	Standard
+#		'KI270720.1'	39050	Standard
+#		'KI270723.1'	38115	Standard
+#		'KI270718.1'	38054	Standard
+#		'KI270317.1'	37690	Standard
+#		'KI270740.1'	37240	Standard
+#		'KI270755.1'	36723	Standard
+#		'KI270707.1'	32032	Standard
+#		'KI270579.1'	31033	Standard
+#		'KI270752.1'	27745	Standard
+#		'KI270512.1'	22689	Standard
+#		'KI270322.1'	21476	Standard
+#		'MT'	16569	Standard
+#		'GL000226.1'	15008	Standard
+#		'KI270311.1'	12399	Standard
+#		'KI270366.1'	8320	Standard
+#		'KI270511.1'	8127	Standard
+#		'KI270448.1'	7992	Standard
+#		'KI270521.1'	7642	Standard
+#		'KI270581.1'	7046	Standard
+#		'KI270582.1'	6504	Standard
+#		'KI270515.1'	6361	Standard
+#		'KI270588.1'	6158	Standard
+#		'KI270591.1'	5796	Standard
+#		'KI270522.1'	5674	Standard
+#		'KI270507.1'	5353	Standard
+#		'KI270590.1'	4685	Standard
+#		'KI270584.1'	4513	Standard
+#		'KI270320.1'	4416	Standard
+#		'KI270382.1'	4215	Standard
+#		'KI270468.1'	4055	Standard
+#		'KI270467.1'	3920	Standard
+#		'KI270362.1'	3530	Standard
+#		'KI270517.1'	3253	Standard
+#		'KI270593.1'	3041	Standard
+#		'KI270528.1'	2983	Standard
+#		'KI270587.1'	2969	Standard
+#		'KI270364.1'	2855	Standard
+#		'KI270371.1'	2805	Standard
+#		'KI270333.1'	2699	Standard
+#		'KI270374.1'	2656	Standard
+#		'KI270411.1'	2646	Standard
+#		'KI270414.1'	2489	Standard
+#		'KI270510.1'	2415	Standard
+#		'KI270390.1'	2387	Standard
+#		'KI270375.1'	2378	Standard
+#		'KI270420.1'	2321	Standard
+#		'KI270509.1'	2318	Standard
+#		'KI270315.1'	2276	Standard
+#		'KI270302.1'	2274	Standard
+#		'KI270518.1'	2186	Standard
+#		'KI270530.1'	2168	Standard
+#		'KI270304.1'	2165	Standard
+#		'KI270418.1'	2145	Standard
+#		'KI270424.1'	2140	Standard
+#		'KI270417.1'	2043	Standard
+#		'KI270508.1'	1951	Standard
+#		'KI270303.1'	1942	Standard
+#		'KI270381.1'	1930	Standard
+#		'KI270529.1'	1899	Standard
+#		'KI270425.1'	1884	Standard
+#		'KI270396.1'	1880	Standard
+#		'KI270363.1'	1803	Standard
+#		'KI270386.1'	1788	Standard
+#		'KI270465.1'	1774	Standard
+#		'KI270383.1'	1750	Standard
+#		'KI270384.1'	1658	Standard
+#		'KI270330.1'	1652	Standard
+#		'KI270372.1'	1650	Standard
+#		'KI270548.1'	1599	Standard
+#		'KI270580.1'	1553	Standard
+#		'KI270387.1'	1537	Standard
+#		'KI270391.1'	1484	Standard
+#		'KI270305.1'	1472	Standard
+#		'KI270373.1'	1451	Standard
+#		'KI270422.1'	1445	Standard
+#		'KI270316.1'	1444	Standard
+#		'KI270338.1'	1428	Standard
+#		'KI270340.1'	1428	Standard
+#		'KI270583.1'	1400	Standard
+#		'KI270334.1'	1368	Standard
+#		'KI270429.1'	1361	Standard
+#		'KI270393.1'	1308	Standard
+#		'KI270516.1'	1300	Standard
+#		'KI270389.1'	1298	Standard
+#		'KI270466.1'	1233	Standard
+#		'KI270388.1'	1216	Standard
+#		'KI270544.1'	1202	Standard
+#		'KI270310.1'	1201	Standard
+#		'KI270412.1'	1179	Standard
+#		'KI270395.1'	1143	Standard
+#		'KI270376.1'	1136	Standard
+#		'KI270337.1'	1121	Standard
+#		'KI270335.1'	1048	Standard
+#		'KI270378.1'	1048	Standard
+#		'KI270379.1'	1045	Standard
+#		'KI270329.1'	1040	Standard
+#		'KI270419.1'	1029	Standard
+#		'KI270336.1'	1026	Standard
+#		'KI270312.1'	998	Standard
+#		'KI270539.1'	993	Standard
+#		'KI270385.1'	990	Standard
+#		'KI270423.1'	981	Standard
+#		'KI270392.1'	971	Standard
+#		'KI270394.1'	970	Standard
+#-----------------------------------------------
+
+00:00:56	Predicting variants
+00:00:56	Loading sequences for chromosome '2' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.2.bin'
+00:01:00	Building sequence tree for chromosome '2'
+00:01:00	Done. Loaded 2321 sequences.
+00:01:00	Loading sequences for chromosome '9' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.9.bin'
+00:01:01	Building sequence tree for chromosome '9'
+00:01:01	Done. Loaded 1414 sequences.
+00:01:01	Loading sequences for chromosome '8' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.8.bin'
+00:01:04	Building sequence tree for chromosome '8'
+00:01:04	Done. Loaded 1377 sequences.
+00:01:04	Loading sequences for chromosome '5' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.5.bin'
+00:01:06	Building sequence tree for chromosome '5'
+00:01:06	Done. Loaded 1654 sequences.
+00:01:06	Loading sequences for chromosome '4' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.4.bin'
+00:01:09	Building sequence tree for chromosome '4'
+00:01:09	Done. Loaded 1617 sequences.
+00:01:09	Loading sequences for chromosome '11' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.11.bin'
+00:01:11	Building sequence tree for chromosome '11'
+00:01:11	Done. Loaded 1874 sequences.
+00:01:11	Loading sequences for chromosome '7' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.7.bin'
+00:01:14	Building sequence tree for chromosome '7'
+00:01:14	Done. Loaded 1692 sequences.
+00:01:16	Loading sequences for chromosome '13' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.13.bin'
+00:01:17	Building sequence tree for chromosome '13'
+00:01:17	Done. Loaded 814 sequences.
+00:01:17	Loading sequences for chromosome '14' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.14.bin'
+00:01:18	Building sequence tree for chromosome '14'
+00:01:18	Done. Loaded 1181 sequences.
+00:01:18	Loading sequences for chromosome '1' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.1.bin'
+00:01:22	Building sequence tree for chromosome '1'
+00:01:22	Done. Loaded 3134 sequences.
+00:01:22	Loading sequences for chromosome '12' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.12.bin'
+00:01:24	Building sequence tree for chromosome '12'
+00:01:24	Done. Loaded 1521 sequences.
+00:01:24	Loading sequences for chromosome '20' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.20.bin'
+00:01:25	Building sequence tree for chromosome '20'
+00:01:25	Done. Loaded 865 sequences.
+00:01:25	Loading sequences for chromosome '15' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.15.bin'
+00:01:26	Building sequence tree for chromosome '15'
+00:01:26	Done. Loaded 1001 sequences.
+00:01:26	Loading sequences for chromosome '17' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.17.bin'
+00:01:28	Building sequence tree for chromosome '17'
+00:01:28	Done. Loaded 1468 sequences.
+00:01:28	Loading sequences for chromosome '19' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.19.bin'
+00:01:29	Building sequence tree for chromosome '19'
+00:01:29	Done. Loaded 1587 sequences.
+00:01:29	Loading sequences for chromosome '10' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.10.bin'
+00:01:31	Building sequence tree for chromosome '10'
+00:01:31	Done. Loaded 1328 sequences.
+00:01:31	Loading sequences for chromosome '3' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.3.bin'
+00:01:34	Building sequence tree for chromosome '3'
+00:01:34	Done. Loaded 1592 sequences.
+00:01:34	Loading sequences for chromosome '6' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.6.bin'
+00:01:37	Building sequence tree for chromosome '6'
+00:01:37	Done. Loaded 1815 sequences.
+00:01:37	Loading sequences for chromosome '16' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.16.bin'
+00:01:38	Building sequence tree for chromosome '16'
+00:01:38	Done. Loaded 1228 sequences.
+00:01:38	Loading sequences for chromosome '18' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.18.bin'
+00:01:39	Building sequence tree for chromosome '18'
+00:01:39	Done. Loaded 632 sequences.
+00:01:39	Loading sequences for chromosome '21' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.21.bin'
+00:01:40	Building sequence tree for chromosome '21'
+00:01:40	Done. Loaded 523 sequences.
+00:01:42	Loading sequences for chromosome '22' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.22.bin'
+00:01:43	Building sequence tree for chromosome '22'
+00:01:43	Done. Loaded 774 sequences.
+00:01:44	Loading sequences for chromosome 'X' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/GRCh38.86/sequence.X.bin'
+00:01:45	Building sequence tree for chromosome 'X'
+00:01:45	Done. Loaded 1694 sequences.
+
+WARNINGS: Some warning were detected
+Warning type	Number of warnings
+INFO_REALIGN_3_PRIME	1233
+WARNING_TRANSCRIPT_INCOMPLETE	429
+WARNING_TRANSCRIPT_INCOMPLETE&INFO_REALIGN_3_PRIME	124
+WARNING_TRANSCRIPT_NO_START_CODON	192
+WARNING_TRANSCRIPT_NO_START_CODON&INFO_REALIGN_3_PRIME	53
+WARNING_TRANSCRIPT_NO_STOP_CODON	187
+WARNING_TRANSCRIPT_NO_STOP_CODON&INFO_REALIGN_3_PRIME	56
+
+
+00:01:46	done.
+00:01:46	Logging
+00:01:51	Checking for updates...
+00:01:52	Done.
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.38.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_annotation_based_on_chr_pos_ref_alt_commandline.main(add_annotation_based_on_chr_pos_ref_alt_commandline.java:203)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.38.gz.addanno.gz': No such file or directory
+00:00:00	SnpEff version SnpEff 4.3t (build 2017-11-24 10:18), by Pablo Cingolani
+00:00:00	Command: 'ann'
+00:00:00	Reading configuration file 'snpEff.config'. Genome: 'hg38'
+00:00:00	Reading config file: /work/users/j/n/jnichol/snpEff.config
+00:00:00	Reading config file: /work/users/j/n/jnichol/snpeff/snpEff/snpEff.config
+00:00:01	done
+00:00:01	Reading database for genome version 'hg38' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/snpEffectPredictor.bin' (this might take a while)
+00:00:13	done
+00:00:13	Reading NextProt database from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/nextProt.bin'
+00:00:15	NextProt database: 536312 markers loaded.
+00:00:15	Adding transcript info to NextProt markers.
+00:00:15	NextProt database: 536312 markers added.
+00:00:15	Loading Motifs and PWMs
+00:00:15	Loading interactions from : /work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/interactions.bin
+00:00:27		Interactions: 1596339 added, 0 skipped.
+00:00:27	Building interval forest
+00:00:39	done.
+00:00:39	Genome stats :
+#-----------------------------------------------
+# Genome name                : 'Homo_sapiens (USCS)'
+# Genome version             : 'hg38'
+# Genome ID                  : 'hg38[0]'
+# Has protein coding info    : true
+# Has Tr. Support Level info : true
+# Genes                      : 32175
+# Protein coding genes       : 22383
+#-----------------------------------------------
+# Transcripts                : 65282
+# Avg. transcripts per gene  : 2.03
+# TSL transcripts            : 0
+#-----------------------------------------------
+# Checked transcripts        : 
+#               AA sequences :      0 ( 0.00% )
+#              DNA sequences :  53997 ( 82.71% )
+#-----------------------------------------------
+# Protein coding transcripts : 49627
+#              Length errors :    173 ( 0.35% )
+#  STOP codons in CDS errors :     37 ( 0.07% )
+#         START codon errors :    310 ( 0.62% )
+#        STOP codon warnings :    159 ( 0.32% )
+#              UTR sequences :  48910 ( 74.92% )
+#               Total Errors :    492 ( 0.99% )
+#-----------------------------------------------
+# Cds                        : 485623
+# Exons                      : 602401
+# Exons with sequence        : 602401
+# Exons without sequence     : 0
+# Avg. exons per transcript  : 9.23
+#-----------------------------------------------
+# Number of chromosomes      : 456
+# Chromosomes                : Format 'chromo_name size codon_table'
+#		'1'	248956422	Standard
+#		'2'	242193529	Standard
+#		'3'	198295559	Standard
+#		'4'	190214555	Standard
+#		'5'	181538259	Standard
+#		'6'	170805979	Standard
+#		'7'	159345973	Standard
+#		'X'	156040895	Standard
+#		'8'	145138636	Standard
+#		'9'	138394717	Standard
+#		'11'	135086622	Standard
+#		'10'	133797422	Standard
+#		'12'	133275309	Standard
+#		'13'	114364328	Standard
+#		'14'	107043718	Standard
+#		'15'	101991189	Standard
+#		'16'	90338345	Standard
+#		'17'	83257441	Standard
+#		'18'	80373285	Standard
+#		'20'	64444167	Standard
+#		'19'	58617616	Standard
+#		'Y'	57227415	Standard
+#		'22'	50818468	Standard
+#		'21'	46709983	Standard
+#		'15_KI270905v1_alt'	5161414	Standard
+#		'6_GL000256v2_alt'	4929269	Standard
+#		'6_GL000254v2_alt'	4827813	Standard
+#		'6_GL000251v2_alt'	4795265	Standard
+#		'6_GL000253v2_alt'	4677643	Standard
+#		'6_GL000250v2_alt'	4672374	Standard
+#		'6_GL000255v2_alt'	4606388	Standard
+#		'6_GL000252v2_alt'	4604811	Standard
+#		'17_KI270857v1_alt'	2877074	Standard
+#		'16_KI270853v1_alt'	2659700	Standard
+#		'16_KI270728v1_random'	1872759	Standard
+#		'17_GL000258v2_alt'	1821992	Standard
+#		'5_GL339449v2_alt'	1612928	Standard
+#		'14_KI270847v1_alt'	1511111	Standard
+#		'17_KI270908v1_alt'	1423190	Standard
+#		'14_KI270846v1_alt'	1351393	Standard
+#		'5_KI270897v1_alt'	1144418	Standard
+#		'7_KI270803v1_alt'	1111570	Standard
+#		'19_GL949749v2_alt'	1091841	Standard
+#		'19_KI270938v1_alt'	1066800	Standard
+#		'19_GL949750v2_alt'	1066390	Standard
+#		'19_GL949748v2_alt'	1064304	Standard
+#		'19_GL949751v2_alt'	1002683	Standard
+#		'19_GL949746v1_alt'	987716	Standard
+#		'19_GL949752v1_alt'	987100	Standard
+#		'8_KI270821v1_alt'	985506	Standard
+#		'1_KI270763v1_alt'	911658	Standard
+#		'6_KI270801v1_alt'	870480	Standard
+#		'19_GL949753v2_alt'	796479	Standard
+#		'19_GL949747v2_alt'	729520	Standard
+#		'8_KI270822v1_alt'	624492	Standard
+#		'4_GL000257v2_alt'	586476	Standard
+#		'12_KI270904v1_alt'	572349	Standard
+#		'4_KI270925v1_alt'	555799	Standard
+#		'15_KI270852v1_alt'	478999	Standard
+#		'15_KI270727v1_random'	448248	Standard
+#		'9_KI270823v1_alt'	439082	Standard
+#		'15_KI270850v1_alt'	430880	Standard
+#		'1_KI270759v1_alt'	425601	Standard
+#		'12_GL877876v1_alt'	408271	Standard
+#		'Un_KI270442v1'	392061	Standard
+#		'17_KI270862v1_alt'	391357	Standard
+#		'15_GL383555v2_alt'	388773	Standard
+#		'19_GL383573v1_alt'	385657	Standard
+#		'4_KI270896v1_alt'	378547	Standard
+#		'4_GL383528v1_alt'	376187	Standard
+#		'17_GL383563v3_alt'	375691	Standard
+#		'8_KI270810v1_alt'	374415	Standard
+#		'1_GL383520v2_alt'	366580	Standard
+#		'1_KI270762v1_alt'	354444	Standard
+#		'15_KI270848v1_alt'	327382	Standard
+#		'17_KI270909v1_alt'	325800	Standard
+#		'14_KI270844v1_alt'	322166	Standard
+#		'8_KI270900v1_alt'	318687	Standard
+#		'10_GL383546v1_alt'	309802	Standard
+#		'13_KI270838v1_alt'	306913	Standard
+#		'8_KI270816v1_alt'	305841	Standard
+#		'22_KI270879v1_alt'	304135	Standard
+#		'8_KI270813v1_alt'	300230	Standard
+#		'11_KI270831v1_alt'	296895	Standard
+#		'15_GL383554v1_alt'	296527	Standard
+#		'8_KI270811v1_alt'	292436	Standard
+#		'18_GL383567v1_alt'	289831	Standard
+#		'X_KI270880v1_alt'	284869	Standard
+#		'8_KI270812v1_alt'	282736	Standard
+#		'19_KI270921v1_alt'	282224	Standard
+#		'17_KI270729v1_random'	280839	Standard
+#		'17_JH159146v1_alt'	278131	Standard
+#		'X_KI270913v1_alt'	274009	Standard
+#		'6_KI270798v1_alt'	271782	Standard
+#		'7_KI270808v1_alt'	271455	Standard
+#		'22_KI270876v1_alt'	263666	Standard
+#		'15_KI270851v1_alt'	263054	Standard
+#		'22_KI270875v1_alt'	259914	Standard
+#		'1_KI270766v1_alt'	256271	Standard
+#		'19_KI270882v1_alt'	248807	Standard
+#		'3_KI270778v1_alt'	248252	Standard
+#		'15_KI270849v1_alt'	244917	Standard
+#		'4_KI270786v1_alt'	244096	Standard
+#		'12_KI270835v1_alt'	238139	Standard
+#		'17_KI270858v1_alt'	235827	Standard
+#		'19_KI270867v1_alt'	233762	Standard
+#		'16_KI270855v1_alt'	232857	Standard
+#		'8_KI270926v1_alt'	229282	Standard
+#		'5_GL949742v1_alt'	226852	Standard
+#		'3_KI270780v1_alt'	224108	Standard
+#		'17_GL383565v1_alt'	223995	Standard
+#		'2_KI270774v1_alt'	223625	Standard
+#		'4_KI270790v1_alt'	220246	Standard
+#		'11_KI270927v1_alt'	218612	Standard
+#		'19_KI270932v1_alt'	215732	Standard
+#		'11_KI270903v1_alt'	214625	Standard
+#		'2_KI270894v1_alt'	214158	Standard
+#		'14_GL000225v1_random'	211173	Standard
+#		'Un_KI270743v1'	210658	Standard
+#		'11_KI270832v1_alt'	210133	Standard
+#		'7_KI270805v1_alt'	209988	Standard
+#		'4_GL000008v2_random'	209709	Standard
+#		'7_KI270809v1_alt'	209586	Standard
+#		'19_KI270887v1_alt'	209512	Standard
+#		'4_KI270789v1_alt'	205944	Standard
+#		'3_KI270779v1_alt'	205312	Standard
+#		'19_KI270914v1_alt'	205194	Standard
+#		'19_KI270886v1_alt'	204239	Standard
+#		'11_KI270829v1_alt'	204059	Standard
+#		'14_GL000009v2_random'	201709	Standard
+#		'21_GL383579v2_alt'	201197	Standard
+#		'11_JH159136v1_alt'	200998	Standard
+#		'19_KI270930v1_alt'	200773	Standard
+#		'Un_KI270747v1'	198735	Standard
+#		'18_GL383571v1_alt'	198278	Standard
+#		'19_KI270920v1_alt'	198005	Standard
+#		'6_KI270797v1_alt'	197536	Standard
+#		'3_KI270935v1_alt'	197351	Standard
+#		'17_KI270861v1_alt'	196688	Standard
+#		'15_KI270906v1_alt'	196384	Standard
+#		'5_KI270791v1_alt'	195710	Standard
+#		'14_KI270722v1_random'	194050	Standard
+#		'16_GL383556v1_alt'	192462	Standard
+#		'13_KI270840v1_alt'	191684	Standard
+#		'14_GL000194v1_random'	191469	Standard
+#		'11_JH159137v1_alt'	191409	Standard
+#		'19_KI270917v1_alt'	190932	Standard
+#		'7_KI270899v1_alt'	190869	Standard
+#		'19_KI270923v1_alt'	189352	Standard
+#		'10_KI270825v1_alt'	188315	Standard
+#		'19_GL383576v1_alt'	188024	Standard
+#		'19_KI270922v1_alt'	187935	Standard
+#		'Un_KI270742v1'	186739	Standard
+#		'22_KI270878v1_alt'	186262	Standard
+#		'19_KI270929v1_alt'	186203	Standard
+#		'11_KI270826v1_alt'	186169	Standard
+#		'6_KB021644v2_alt'	185823	Standard
+#		'17_GL000205v2_random'	185591	Standard
+#		'1_KI270765v1_alt'	185285	Standard
+#		'19_KI270916v1_alt'	184516	Standard
+#		'19_KI270890v1_alt'	184499	Standard
+#		'3_KI270784v1_alt'	184404	Standard
+#		'12_GL383551v1_alt'	184319	Standard
+#		'20_KI270870v1_alt'	183433	Standard
+#		'Un_GL000195v1'	182896	Standard
+#		'1_GL383518v1_alt'	182439	Standard
+#		'22_KI270736v1_random'	181920	Standard
+#		'10_KI270824v1_alt'	181496	Standard
+#		'14_KI270845v1_alt'	180703	Standard
+#		'3_GL383526v1_alt'	180671	Standard
+#		'13_KI270839v1_alt'	180306	Standard
+#		'22_KI270733v1_random'	179772	Standard
+#		'Un_GL000224v1'	179693	Standard
+#		'10_GL383545v1_alt'	179254	Standard
+#		'Un_GL000219v1'	179198	Standard
+#		'5_KI270792v1_alt'	179043	Standard
+#		'17_KI270860v1_alt'	178921	Standard
+#		'19_GL000209v2_alt'	177381	Standard
+#		'11_KI270830v1_alt'	177092	Standard
+#		'9_KI270719v1_random'	176845	Standard
+#		'Un_GL000216v2'	176608	Standard
+#		'22_KI270928v1_alt'	176103	Standard
+#		'1_KI270712v1_random'	176043	Standard
+#		'6_KI270800v1_alt'	175808	Standard
+#		'1_KI270706v1_random'	175055	Standard
+#		'2_KI270776v1_alt'	174166	Standard
+#		'18_KI270912v1_alt'	174061	Standard
+#		'3_KI270777v1_alt'	173649	Standard
+#		'5_GL383531v1_alt'	173459	Standard
+#		'3_JH636055v2_alt'	173151	Standard
+#		'14_KI270725v1_random'	172810	Standard
+#		'5_KI270796v1_alt'	172708	Standard
+#		'9_GL383541v1_alt'	171286	Standard
+#		'19_KI270885v1_alt'	171027	Standard
+#		'19_KI270919v1_alt'	170701	Standard
+#		'19_KI270889v1_alt'	170698	Standard
+#		'19_KI270891v1_alt'	170680	Standard
+#		'19_KI270915v1_alt'	170665	Standard
+#		'19_KI270933v1_alt'	170537	Standard
+#		'19_KI270883v1_alt'	170399	Standard
+#		'19_GL383575v2_alt'	170222	Standard
+#		'19_KI270931v1_alt'	170148	Standard
+#		'12_GL383550v2_alt'	169178	Standard
+#		'13_KI270841v1_alt'	169134	Standard
+#		'Un_KI270744v1'	168472	Standard
+#		'18_KI270863v1_alt'	167999	Standard
+#		'18_GL383569v1_alt'	167950	Standard
+#		'12_GL877875v1_alt'	167313	Standard
+#		'21_KI270874v1_alt'	166743	Standard
+#		'3_KI270924v1_alt'	166540	Standard
+#		'1_KI270761v1_alt'	165834	Standard
+#		'3_KI270937v1_alt'	165607	Standard
+#		'22_KI270734v1_random'	165050	Standard
+#		'18_GL383570v1_alt'	164789	Standard
+#		'5_KI270794v1_alt'	164558	Standard
+#		'4_GL383527v1_alt'	164536	Standard
+#		'Un_GL000213v1'	164239	Standard
+#		'3_KI270936v1_alt'	164170	Standard
+#		'3_KI270934v1_alt'	163458	Standard
+#		'9_GL383539v1_alt'	162988	Standard
+#		'3_KI270895v1_alt'	162896	Standard
+#		'22_GL383582v2_alt'	162811	Standard
+#		'3_KI270782v1_alt'	162429	Standard
+#		'1_KI270892v1_alt'	162212	Standard
+#		'Un_GL000220v1'	161802	Standard
+#		'2_KI270767v1_alt'	161578	Standard
+#		'2_KI270715v1_random'	161471	Standard
+#		'2_KI270893v1_alt'	161218	Standard
+#		'Un_GL000218v1'	161147	Standard
+#		'18_GL383572v1_alt'	159547	Standard
+#		'8_KI270817v1_alt'	158983	Standard
+#		'4_KI270788v1_alt'	158965	Standard
+#		'Un_KI270749v1'	158759	Standard
+#		'7_KI270806v1_alt'	158166	Standard
+#		'7_KI270804v1_alt'	157952	Standard
+#		'18_KI270911v1_alt'	157710	Standard
+#		'Un_KI270741v1'	157432	Standard
+#		'17_KI270910v1_alt'	157099	Standard
+#		'19_KI270884v1_alt'	157053	Standard
+#		'19_GL383574v1_alt'	155864	Standard
+#		'19_KI270888v1_alt'	155532	Standard
+#		'3_GL000221v1_random'	155397	Standard
+#		'11_GL383547v1_alt'	154407	Standard
+#		'2_KI270716v1_random'	153799	Standard
+#		'12_GL383553v2_alt'	152874	Standard
+#		'6_KI270799v1_alt'	152148	Standard
+#		'22_KI270731v1_random'	150754	Standard
+#		'Un_KI270751v1'	150742	Standard
+#		'Un_KI270750v1'	148850	Standard
+#		'8_KI270818v1_alt'	145606	Standard
+#		'X_KI270881v1_alt'	144206	Standard
+#		'21_KI270873v1_alt'	143900	Standard
+#		'2_GL383521v1_alt'	143390	Standard
+#		'8_KI270814v1_alt'	141812	Standard
+#		'12_GL383552v1_alt'	138655	Standard
+#		'Un_KI270519v1'	138126	Standard
+#		'2_KI270775v1_alt'	138019	Standard
+#		'17_KI270907v1_alt'	137721	Standard
+#		'Un_GL000214v1'	137718	Standard
+#		'8_KI270901v1_alt'	136959	Standard
+#		'2_KI270770v1_alt'	136240	Standard
+#		'16_KI270854v1_alt'	134193	Standard
+#		'8_KI270819v1_alt'	133535	Standard
+#		'17_GL383564v2_alt'	133151	Standard
+#		'2_KI270772v1_alt'	133041	Standard
+#		'8_KI270815v1_alt'	132244	Standard
+#		'5_KI270795v1_alt'	131892	Standard
+#		'5_KI270898v1_alt'	130957	Standard
+#		'20_GL383577v2_alt'	128386	Standard
+#		'1_KI270708v1_random'	127682	Standard
+#		'7_KI270807v1_alt'	126434	Standard
+#		'5_KI270793v1_alt'	126136	Standard
+#		'6_GL383533v1_alt'	124736	Standard
+#		'2_GL383522v1_alt'	123821	Standard
+#		'19_KI270918v1_alt'	123111	Standard
+#		'12_GL383549v1_alt'	120804	Standard
+#		'2_KI270769v1_alt'	120616	Standard
+#		'4_KI270785v1_alt'	119912	Standard
+#		'12_KI270834v1_alt'	119498	Standard
+#		'7_GL383534v2_alt'	119183	Standard
+#		'20_KI270869v1_alt'	118774	Standard
+#		'21_GL383581v2_alt'	116689	Standard
+#		'3_KI270781v1_alt'	113034	Standard
+#		'17_KI270730v1_random'	112551	Standard
+#		'Un_KI270438v1'	112505	Standard
+#		'4_KI270787v1_alt'	111943	Standard
+#		'18_KI270864v1_alt'	111737	Standard
+#		'2_KI270771v1_alt'	110395	Standard
+#		'1_GL383519v1_alt'	110268	Standard
+#		'2_KI270768v1_alt'	110099	Standard
+#		'1_KI270760v1_alt'	109528	Standard
+#		'3_KI270783v1_alt'	109187	Standard
+#		'17_KI270859v1_alt'	108763	Standard
+#		'11_KI270902v1_alt'	106711	Standard
+#		'18_GL383568v1_alt'	104552	Standard
+#		'22_KI270737v1_random'	103838	Standard
+#		'13_KI270843v1_alt'	103832	Standard
+#		'22_KI270877v1_alt'	101331	Standard
+#		'5_GL383530v1_alt'	101241	Standard
+#		'11_KI270721v1_random'	100316	Standard
+#		'22_KI270738v1_random'	99375	Standard
+#		'22_GL383583v2_alt'	96924	Standard
+#		'2_GL582966v2_alt'	96131	Standard
+#		'Un_KI270748v1'	93321	Standard
+#		'Un_KI270435v1'	92983	Standard
+#		'5_GL000208v1_random'	92689	Standard
+#		'Un_KI270538v1'	91309	Standard
+#		'17_GL383566v1_alt'	90219	Standard
+#		'16_GL383557v1_alt'	89672	Standard
+#		'17_JH159148v1_alt'	88070	Standard
+#		'5_GL383532v1_alt'	82728	Standard
+#		'21_KI270872v1_alt'	82692	Standard
+#		'Un_KI270756v1'	79590	Standard
+#		'6_KI270758v1_alt'	76752	Standard
+#		'12_KI270833v1_alt'	76061	Standard
+#		'6_KI270802v1_alt'	75005	Standard
+#		'21_GL383580v2_alt'	74653	Standard
+#		'22_KB663609v1_alt'	74013	Standard
+#		'22_KI270739v1_random'	73985	Standard
+#		'9_GL383540v1_alt'	71551	Standard
+#		'Un_KI270757v1'	71251	Standard
+#		'2_KI270773v1_alt'	70887	Standard
+#		'17_JH159147v1_alt'	70345	Standard
+#		'11_KI270827v1_alt'	67707	Standard
+#		'1_KI270709v1_random'	66860	Standard
+#		'Un_KI270746v1'	66486	Standard
+#		'16_KI270856v1_alt'	63982	Standard
+#		'21_GL383578v2_alt'	63917	Standard
+#		'Un_KI270753v1'	62944	Standard
+#		'19_KI270868v1_alt'	61734	Standard
+#		'9_GL383542v1_alt'	60032	Standard
+#		'20_KI270871v1_alt'	58661	Standard
+#		'12_KI270836v1_alt'	56134	Standard
+#		'19_KI270865v1_alt'	52969	Standard
+#		'1_KI270764v1_alt'	50258	Standard
+#		'Un_KI270589v1'	44474	Standard
+#		'14_KI270726v1_random'	43739	Standard
+#		'19_KI270866v1_alt'	43156	Standard
+#		'22_KI270735v1_random'	42811	Standard
+#		'1_KI270711v1_random'	42210	Standard
+#		'Un_KI270745v1'	41891	Standard
+#		'1_KI270714v1_random'	41717	Standard
+#		'22_KI270732v1_random'	41543	Standard
+#		'1_KI270713v1_random'	40745	Standard
+#		'Un_KI270754v1'	40191	Standard
+#		'1_KI270710v1_random'	40176	Standard
+#		'12_KI270837v1_alt'	40090	Standard
+#		'9_KI270717v1_random'	40062	Standard
+#		'14_KI270724v1_random'	39555	Standard
+#		'9_KI270720v1_random'	39050	Standard
+#		'14_KI270723v1_random'	38115	Standard
+#		'9_KI270718v1_random'	38054	Standard
+#		'Un_KI270317v1'	37690	Standard
+#		'13_KI270842v1_alt'	37287	Standard
+#		'Y_KI270740v1_random'	37240	Standard
+#		'Un_KI270755v1'	36723	Standard
+#		'8_KI270820v1_alt'	36640	Standard
+#		'1_KI270707v1_random'	32032	Standard
+#		'Un_KI270579v1'	31033	Standard
+#		'Un_KI270752v1'	27745	Standard
+#		'Un_KI270512v1'	22689	Standard
+#		'Un_KI270322v1'	21476	Standard
+#		'M'	16569	Vertebrate_Mitochondrial
+#		'Un_GL000226v1'	15008	Standard
+#		'Un_KI270311v1'	12399	Standard
+#		'Un_KI270366v1'	8320	Standard
+#		'Un_KI270511v1'	8127	Standard
+#		'Un_KI270448v1'	7992	Standard
+#		'Un_KI270521v1'	7642	Standard
+#		'Un_KI270581v1'	7046	Standard
+#		'Un_KI270582v1'	6504	Standard
+#		'Un_KI270515v1'	6361	Standard
+#		'Un_KI270588v1'	6158	Standard
+#		'Un_KI270591v1'	5796	Standard
+#		'Un_KI270522v1'	5674	Standard
+#		'Un_KI270507v1'	5353	Standard
+#		'Un_KI270590v1'	4685	Standard
+#		'Un_KI270584v1'	4513	Standard
+#		'Un_KI270320v1'	4416	Standard
+#		'Un_KI270382v1'	4215	Standard
+#		'Un_KI270468v1'	4055	Standard
+#		'Un_KI270467v1'	3920	Standard
+#		'Un_KI270362v1'	3530	Standard
+#		'Un_KI270517v1'	3253	Standard
+#		'Un_KI270593v1'	3041	Standard
+#		'Un_KI270528v1'	2983	Standard
+#		'Un_KI270587v1'	2969	Standard
+#		'Un_KI270364v1'	2855	Standard
+#		'Un_KI270371v1'	2805	Standard
+#		'Un_KI270333v1'	2699	Standard
+#		'Un_KI270374v1'	2656	Standard
+#		'Un_KI270411v1'	2646	Standard
+#		'Un_KI270414v1'	2489	Standard
+#		'Un_KI270510v1'	2415	Standard
+#		'Un_KI270390v1'	2387	Standard
+#		'Un_KI270375v1'	2378	Standard
+#		'Un_KI270420v1'	2321	Standard
+#		'Un_KI270509v1'	2318	Standard
+#		'Un_KI270315v1'	2276	Standard
+#		'Un_KI270302v1'	2274	Standard
+#		'Un_KI270518v1'	2186	Standard
+#		'Un_KI270530v1'	2168	Standard
+#		'Un_KI270304v1'	2165	Standard
+#		'Un_KI270418v1'	2145	Standard
+#		'Un_KI270424v1'	2140	Standard
+#		'Un_KI270417v1'	2043	Standard
+#		'Un_KI270508v1'	1951	Standard
+#		'Un_KI270303v1'	1942	Standard
+#		'Un_KI270381v1'	1930	Standard
+#		'Un_KI270529v1'	1899	Standard
+#		'Un_KI270425v1'	1884	Standard
+#		'Un_KI270396v1'	1880	Standard
+#		'Un_KI270363v1'	1803	Standard
+#		'Un_KI270386v1'	1788	Standard
+#		'Un_KI270465v1'	1774	Standard
+#		'Un_KI270383v1'	1750	Standard
+#		'Un_KI270384v1'	1658	Standard
+#		'Un_KI270330v1'	1652	Standard
+#		'Un_KI270372v1'	1650	Standard
+#		'Un_KI270548v1'	1599	Standard
+#		'Un_KI270580v1'	1553	Standard
+#		'Un_KI270387v1'	1537	Standard
+#		'Un_KI270391v1'	1484	Standard
+#		'Un_KI270305v1'	1472	Standard
+#		'Un_KI270373v1'	1451	Standard
+#		'Un_KI270422v1'	1445	Standard
+#		'Un_KI270316v1'	1444	Standard
+#		'Un_KI270338v1'	1428	Standard
+#		'Un_KI270340v1'	1428	Standard
+#		'Un_KI270583v1'	1400	Standard
+#		'Un_KI270334v1'	1368	Standard
+#		'Un_KI270429v1'	1361	Standard
+#		'Un_KI270393v1'	1308	Standard
+#		'Un_KI270516v1'	1300	Standard
+#		'Un_KI270389v1'	1298	Standard
+#		'Un_KI270466v1'	1233	Standard
+#		'Un_KI270388v1'	1216	Standard
+#		'Un_KI270544v1'	1202	Standard
+#		'Un_KI270310v1'	1201	Standard
+#		'Un_KI270412v1'	1179	Standard
+#		'Un_KI270395v1'	1143	Standard
+#		'Un_KI270376v1'	1136	Standard
+#		'Un_KI270337v1'	1121	Standard
+#		'Un_KI270335v1'	1048	Standard
+#		'Un_KI270378v1'	1048	Standard
+#		'Un_KI270379v1'	1045	Standard
+#		'Un_KI270329v1'	1040	Standard
+#		'Un_KI270419v1'	1029	Standard
+#		'Un_KI270336v1'	1026	Standard
+#		'Un_KI270312v1'	998	Standard
+#		'Un_KI270539v1'	993	Standard
+#		'Un_KI270385v1'	990	Standard
+#		'Un_KI270423v1'	981	Standard
+#		'Un_KI270392v1'	971	Standard
+#		'Un_KI270394v1'	970	Standard
+#		'MT'	1	Vertebrate_Mitochondrial
+#-----------------------------------------------
+
+00:00:44	Predicting variants
+00:00:44	Loading sequences for chromosome '2' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.2.bin'
+00:00:47	Building sequence tree for chromosome '2'
+00:00:47	Done. Loaded 1366 sequences.
+00:00:47	Loading sequences for chromosome '9' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.9.bin'
+00:00:48	Building sequence tree for chromosome '9'
+00:00:48	Done. Loaded 869 sequences.
+00:00:48	Loading sequences for chromosome '8' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.8.bin'
+00:00:50	Building sequence tree for chromosome '8'
+00:00:50	Done. Loaded 801 sequences.
+00:00:50	Loading sequences for chromosome '5' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.5.bin'
+00:00:52	Building sequence tree for chromosome '5'
+00:00:52	Done. Loaded 984 sequences.
+00:00:52	Loading sequences for chromosome '4' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.4.bin'
+00:00:54	Building sequence tree for chromosome '4'
+00:00:54	Done. Loaded 858 sequences.
+00:00:54	Loading sequences for chromosome '11' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.11.bin'
+00:00:56	Building sequence tree for chromosome '11'
+00:00:56	Done. Loaded 1297 sequences.
+00:00:56	Loading sequences for chromosome '7' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.7.bin'
+00:00:58	Building sequence tree for chromosome '7'
+00:00:58	Done. Loaded 998 sequences.
+00:00:58	Loading sequences for chromosome '13' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.13.bin'
+00:00:59	Building sequence tree for chromosome '13'
+00:00:59	Done. Loaded 462 sequences.
+00:00:59	Loading sequences for chromosome '14' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.14.bin'
+00:01:00	Building sequence tree for chromosome '14'
+00:01:00	Done. Loaded 715 sequences.
+00:01:00	Loading sequences for chromosome '1' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.1.bin'
+00:01:03	Building sequence tree for chromosome '1'
+00:01:03	Done. Loaded 2151 sequences.
+00:01:03	Loading sequences for chromosome '12' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.12.bin'
+00:01:05	Building sequence tree for chromosome '12'
+00:01:05	Done. Loaded 1078 sequences.
+00:01:05	Loading sequences for chromosome '20' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.20.bin'
+00:01:06	Building sequence tree for chromosome '20'
+00:01:06	Done. Loaded 574 sequences.
+00:01:06	Loading sequences for chromosome '15' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.15.bin'
+00:01:07	Building sequence tree for chromosome '15'
+00:01:07	Done. Loaded 734 sequences.
+00:01:07	Loading sequences for chromosome '17' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.17.bin'
+00:01:08	Building sequence tree for chromosome '17'
+00:01:08	Done. Loaded 1149 sequences.
+00:01:08	Loading sequences for chromosome '19' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.19.bin'
+00:01:09	Building sequence tree for chromosome '19'
+00:01:09	Done. Loaded 1476 sequences.
+00:01:09	Loading sequences for chromosome '10' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.10.bin'
+00:01:11	Building sequence tree for chromosome '10'
+00:01:11	Done. Loaded 842 sequences.
+00:01:11	Loading sequences for chromosome '3' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.3.bin'
+00:01:13	Building sequence tree for chromosome '3'
+00:01:13	Done. Loaded 1112 sequences.
+00:01:13	Loading sequences for chromosome '6' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.6.bin'
+00:01:15	Building sequence tree for chromosome '6'
+00:01:15	Done. Loaded 1119 sequences.
+00:01:15	Loading sequences for chromosome '16' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.16.bin'
+00:01:16	Building sequence tree for chromosome '16'
+00:01:16	Done. Loaded 885 sequences.
+00:01:16	Loading sequences for chromosome '18' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.18.bin'
+00:01:17	Building sequence tree for chromosome '18'
+00:01:17	Done. Loaded 322 sequences.
+00:01:17	Loading sequences for chromosome '21' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.21.bin'
+00:01:18	Building sequence tree for chromosome '21'
+00:01:18	Done. Loaded 308 sequences.
+00:01:18	Loading sequences for chromosome '22' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.22.bin'
+00:01:18	Building sequence tree for chromosome '22'
+00:01:18	Done. Loaded 464 sequences.
+00:01:19	Loading sequences for chromosome 'X' from file '/work/users/j/n/jnichol/snpeff/snpEff/./data/hg38/sequence.X.bin'
+00:01:20	Building sequence tree for chromosome 'X'
+00:01:20	Done. Loaded 929 sequences.
+
+WARNINGS: Some warning were detected
+Warning type	Number of warnings
+INFO_REALIGN_3_PRIME	681
+
+
+00:01:21	done.
+00:01:21	Logging
+00:01:26	Checking for updates...
+00:01:27	Done.
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.39.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_annotation_based_on_chr_pos_ref_alt_commandline.main(add_annotation_based_on_chr_pos_ref_alt_commandline.java:203)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.39.gz.addanno.gz': No such file or directory
+Can't locate Bio/EnsEMBL/Registry.pm in @INC (you may need to install the Bio::EnsEMBL::Registry module) (@INC contains: /work/users/j/n/jnichol/vep/ensembl-vep-release-100/modules /work/users/j/n/jnichol/vep/ensembl-vep-release-100 /nas/longleaf/home/jnichol/perl5/lib/perl5/5.26.3/x86_64-linux-thread-multi /nas/longleaf/home/jnichol/perl5/lib/perl5/5.26.3 /nas/longleaf/home/jnichol/perl5/lib/perl5/x86_64-linux-thread-multi /nas/longleaf/home/jnichol/perl5/lib/perl5 /usr/local/lib64/perl5 /usr/local/share/perl5 /usr/lib64/perl5/vendor_perl /usr/share/perl5/vendor_perl /usr/lib64/perl5 /usr/share/perl5) at /work/users/j/n/jnichol/vep/ensembl-vep-release-100/modules/Bio/EnsEMBL/VEP/BaseVEP.pm line 58.
+BEGIN failed--compilation aborted at /work/users/j/n/jnichol/vep/ensembl-vep-release-100/modules/Bio/EnsEMBL/VEP/BaseVEP.pm line 58.
+Compilation failed in require at /usr/share/perl5/base.pm line 138.
+	...propagated at /usr/share/perl5/base.pm line 160.
+BEGIN failed--compilation aborted at /work/users/j/n/jnichol/vep/ensembl-vep-release-100/modules/Bio/EnsEMBL/VEP/BaseRunner.pm line 56.
+Compilation failed in require at /usr/share/perl5/base.pm line 138.
+	...propagated at /usr/share/perl5/base.pm line 160.
+BEGIN failed--compilation aborted at /work/users/j/n/jnichol/vep/ensembl-vep-release-100/modules/Bio/EnsEMBL/VEP/Runner.pm line 71.
+Compilation failed in require at /work/users/j/n/jnichol/vep/ensembl-vep-release-100/vep line 20.
+BEGIN failed--compilation aborted at /work/users/j/n/jnichol/vep/ensembl-vep-release-100/vep line 20.
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.40.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_annotation_based_on_chr_pos_ref_alt_commandline.main(add_annotation_based_on_chr_pos_ref_alt_commandline.java:203)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.40.gz.addanno.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.41.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_annotation_based_on_chr_pos_ref_alt_commandline.main(add_annotation_based_on_chr_pos_ref_alt_commandline.java:203)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.41.gz.addanno.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.42.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_dbSNP_commandline2.main(add_dbSNP_commandline2.java:272)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.42.gz.adddbSNP.gz': No such file or directory
+/var/spool/slurmd/job42448996/slurm_script: line 386: activate: No such file or directory
+Traceback (most recent call last):
+  File "./MetaRNN.py", line 1, in <module>
+    import os, re, h5py, sys, allel
+ModuleNotFoundError: No module named 'h5py'
+/var/spool/slurmd/job42448996/slurm_script: line 388: conda: command not found
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.36.gz.MetaRNN.vcf.indel.annotated': No such file or directory
+gzip: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/MetaRNN.out: No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/MetaRNN.out.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_MetaRNN_commandline.main(add_MetaRNN_commandline.java:103)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.43.gz.addMetaRNN.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.44.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_GWAS_catalog_commandline2.main(add_GWAS_catalog_commandline2.java:233)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.44.gz.addGWAS_catalog.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.45.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at add_GRASP_commandline.main(add_GRASP_commandline.java:235)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.45.gz.addGRASP.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.46.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_clinvar_commandline4.main(add_clinvar_commandline4.java:269)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.46.gz.addClinvar.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.47.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at add_GTEX_eQTL_commandline4.main(add_GTEX_eQTL_commandline4.java:220)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.47.gz.addGTEXeQTL.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.48.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_hg38_gnomAD_exomes_commandline.main(add_hg38_gnomAD_exomes_commandline.java:393)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.48.gz.addgnomAD_exomes.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.49.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at add_hg38_gnomAD_genomes_commandline2.main(add_hg38_gnomAD_genomes_commandline2.java:382)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.49.gz.addgnomAD_genomes.gz': No such file or directory
+Exception in thread "main" java.io.FileNotFoundException: /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.50.gz (No such file or directory)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at indel_add_compressed_anno_commandline4.main(indel_add_compressed_anno_commandline4.java:70)
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.50.gz.addAnno.gz': No such file or directory
+mv: cannot stat '/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/cis/all_probes/work/annotation.in.51.gz': No such file or directory

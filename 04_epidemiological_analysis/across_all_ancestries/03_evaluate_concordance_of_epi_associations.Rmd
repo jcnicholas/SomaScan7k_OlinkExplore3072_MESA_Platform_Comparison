@@ -1,0 +1,791 @@
+---
+title: "evaluate_epi_association_concordance"
+author: "J Nicholas"
+date: "2024-06-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(tidyr)
+library(broom)
+```
+
+```{r}
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_soma_epi_association_results_age_sex_bmi_t2d.txt')
+
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/mesa_olink_epi_association_results_age_sex_bmi_t2d.txt')
+
+probes_to_keep<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/traits_and_covariates/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt')
+
+soma_filtered<-soma%>%filter(SeqId_Soma%in%probes_to_keep$SeqId)
+olink_filtered<-olink%>%filter(OlinkID%in%probes_to_keep$OlinkID)
+
+dat<-full_join(soma_filtered, olink_filtered, 
+          by=c("UniProt"), 
+          suffix=c("_soma", "_olink"))
+```
+
+```{r}
+# Phenotype names
+phenotypes <- c("Age", "Sex", "BMI", "T2D")
+
+# Initialize vectors to store correlation coefficients and p-values
+correlations <- vector("numeric", length = length(phenotypes))
+p_values <- vector("numeric", length = length(phenotypes))
+
+# Loop through each phenotype
+for (i in seq_along(phenotypes)) {
+    # Column names for the current phenotype
+    soma_col <- paste0("estimate_", phenotypes[i], "_soma")
+    olink_col <- paste0("estimate_", phenotypes[i], "_olink")
+    
+    # Subset data for the current phenotype
+    phenotype_data <- dat[, c(soma_col, olink_col)]
+    
+    # Compute correlation coefficient and p-value
+    correlation_result <- cor.test(phenotype_data[[soma_col]], phenotype_data[[olink_col]])
+    
+    # Store correlation coefficient and p-value
+    correlations[i] <- correlation_result$estimate
+    p_values[i] <- correlation_result$p.value
+}
+
+# Create a summary table
+summary_table <- data.frame(
+    Phenotype = phenotypes,
+    Correlation = correlations,
+    P_Value = p_values
+)
+
+# Print the summary table
+print(summary_table)
+```
+
+```{r}
+names(dat)
+
+dat<-dat%>%select(UniProt, SeqId_Soma, OlinkID, Target_Full_Name_Soma_soma, estimate_Age_soma:p.value_T2D_soma,estimate_Age_olink:p.value_T2D_olink)
+
+dat_full<-full_join(soma, olink, 
+          by=c("UniProt"), 
+          suffix=c("_soma", "_olink"))
+
+# Phenotype names
+phenotypes <- c("Age", "Sex", "BMI", "T2D")
+
+# Initialize vectors to store correlation coefficients and p-values
+correlations <- vector("numeric", length = length(phenotypes))
+p_values <- vector("numeric", length = length(phenotypes))
+
+# Loop through each phenotype
+for (i in seq_along(phenotypes)) {
+    # Column names for the current phenotype
+    soma_col <- paste0("estimate_", phenotypes[i], "_soma")
+    olink_col <- paste0("estimate_", phenotypes[i], "_olink")
+    
+    # Subset data for the current phenotype
+    phenotype_data <- dat_full[, c(soma_col, olink_col)]
+    
+    # Compute correlation coefficient and p-value
+    correlation_result <- cor.test(phenotype_data[[soma_col]], phenotype_data[[olink_col]])
+    
+    # Store correlation coefficient and p-value
+    correlations[i] <- correlation_result$estimate
+    p_values[i] <- correlation_result$p.value
+}
+
+# Create a summary table
+summary_table <- data.frame(
+    Phenotype = phenotypes,
+    Correlation = correlations,
+    P_Value = p_values
+)
+
+# Print the summary table
+print(summary_table)
+```
+```{r}
+### MAKE SIGNIFICANCE INDICATOR COLUMNS -- NOMINAL ###
+dat_full$Soma_Age_Association_p0.05<-ifelse(dat_full$p.value_Age_soma<0.05, TRUE, FALSE)
+dat_full$Olink_Age_Association_p0.05<-ifelse(dat_full$p.value_Age_olink<0.05, TRUE, FALSE)
+
+dat_full$Concordant_Effect_Age<-ifelse((dat_full$estimate_Age_soma<0&dat_full$estimate_Age_olink<0) | 
+                                        (dat_full$estimate_Age_soma>0&dat_full$estimate_Age_olink>0), TRUE, FALSE)
+
+dat_full$Soma_Sex_Association_p0.05<-ifelse(dat_full$p.value_Sex_soma<0.05, TRUE, FALSE)
+dat_full$Olink_Sex_Association_p0.05<-ifelse(dat_full$p.value_Sex_olink<0.05,TRUE, FALSE)
+
+dat_full$Concordant_Effect_Sex<-ifelse((dat_full$estimate_Sex_soma<0&dat_full$estimate_Sex_olink<0) | 
+                                        (dat_full$estimate_Sex_soma>0&dat_full$estimate_Sex_olink>0), TRUE, FALSE)
+
+dat_full$Soma_BMI_Association_p0.05<-ifelse(dat_full$p.value_BMI_soma<0.05, TRUE, FALSE)
+dat_full$Olink_BMI_Association_p0.05<-ifelse(dat_full$p.value_BMI_olink<0.05, TRUE, FALSE)
+
+dat_full$Concordant_Effect_BMI<-ifelse((dat_full$estimate_BMI_soma<0&dat_full$estimate_BMI_olink<0) | 
+                                        (dat_full$estimate_BMI_soma>0&dat_full$estimate_BMI_olink>0), TRUE, FALSE)
+
+dat_full$Soma_T2D_Association_p0.05<-ifelse(dat_full$p.value_T2D_soma<0.05, TRUE, FALSE)
+dat_full$Olink_T2D_Association_p0.05<-ifelse(dat_full$p.value_T2D_olink<0.05, TRUE, FALSE)
+
+dat_full$Concordant_Effect_T2D<-ifelse((dat_full$estimate_T2D_soma<0&dat_full$estimate_T2D_olink<0) | 
+                                        (dat_full$estimate_T2D_soma>0&dat_full$estimate_T2D_olink>0), TRUE, FALSE)
+
+
+dat_full<-dat_full%>%select(UniProt:Target_Full_Name_Soma_soma, Soma_Age_Association_p0.05:Concordant_Effect_T2D, everything())
+```
+
+```{r}
+### MAKE BONFERRONI SIGNIFICANT INDICATOR COLUMNS ###
+
+bonferroni_soma<-0.05/2708
+bonferroni_olink<-0.05/2708
+
+
+dat_full$Soma_Age_Association_p_bonferroni<-ifelse(dat_full$p.value_Age_soma<bonferroni_soma, TRUE, FALSE)
+dat_full$Olink_Age_Association_p_bonferroni<-ifelse(dat_full$p.value_Age_olink<bonferroni_olink, TRUE, FALSE)
+
+dat_full$Concordant_Effect_Age<-ifelse((dat_full$estimate_Age_soma<0&dat_full$estimate_Age_olink<0) | 
+                                        (dat_full$estimate_Age_soma>0&dat_full$estimate_Age_olink>0), TRUE, FALSE)
+
+dat_full$Soma_Sex_Association_p_bonferroni<-ifelse(dat_full$p.value_Sex_soma<bonferroni_soma, TRUE, FALSE)
+dat_full$Olink_Sex_Association_p_bonferroni<-ifelse(dat_full$p.value_Sex_olink<bonferroni_olink,TRUE, FALSE)
+
+dat_full$Concordant_Effect_Sex<-ifelse((dat_full$estimate_Sex_soma<0&dat_full$estimate_Sex_olink<0) | 
+                                        (dat_full$estimate_Sex_soma>0&dat_full$estimate_Sex_olink>0), TRUE, FALSE)
+
+dat_full$Soma_BMI_Association_p_bonferroni<-ifelse(dat_full$p.value_BMI_soma<bonferroni_soma, TRUE, FALSE)
+dat_full$Olink_BMI_Association_p_bonferroni<-ifelse(dat_full$p.value_BMI_olink<bonferroni_olink, TRUE, FALSE)
+
+dat_full$Concordant_Effect_BMI<-ifelse((dat_full$estimate_BMI_soma<0&dat_full$estimate_BMI_olink<0) | 
+                                        (dat_full$estimate_BMI_soma>0&dat_full$estimate_BMI_olink>0), TRUE, FALSE)
+
+dat_full$Soma_T2D_Association_p_bonferroni<-ifelse(dat_full$p.value_T2D_soma<bonferroni_soma, TRUE, FALSE)
+dat_full$Olink_T2D_Association_p_bonferroni<-ifelse(dat_full$p.value_T2D_olink<bonferroni_olink, TRUE, FALSE)
+
+dat_full$Concordant_Effect_T2D<-ifelse((dat_full$estimate_T2D_soma<0&dat_full$estimate_T2D_olink<0) | 
+                                        (dat_full$estimate_T2D_soma>0&dat_full$estimate_T2D_olink>0), TRUE, FALSE)
+
+
+dat_full<-dat_full%>%select(UniProt:Target_Full_Name_Soma_soma, Soma_Age_Association_p_bonferroni:Concordant_Effect_T2D, everything())
+```
+
+
+```{r}
+### RUNS 
+### Run Effect Size Heterogeneity tests for each trait
+
+# Define function to calculate Cochran's Q and its p-value
+cochran_q_test <- function(effect_sizes, std_errors) {
+  weights <- 1 / (std_errors^2)
+  weighted_mean <- sum(weights * effect_sizes) / sum(weights)
+  q_stat <- sum(weights * (effect_sizes - weighted_mean)^2)
+  p_value <- pchisq(q_stat, df = length(effect_sizes) - 1, lower.tail = FALSE)
+  return(c(Q = q_stat, p_value = p_value))
+}
+
+# Initialize new columns for Cochran's Q and p-values
+dat_full$Cochrans_Q_Age <- NA
+dat_full$Cochrans_Q_pvalue_Age <- NA
+dat_full$Cochrans_Q_Sex <- NA
+dat_full$Cochrans_Q_pvalue_Sex <- NA
+dat_full$Cochrans_Q_BMI <- NA
+dat_full$Cochrans_Q_pvalue_BMI <- NA
+dat_full$Cochrans_Q_T2D <- NA
+dat_full$Cochrans_Q_pvalue_T2D <- NA
+
+# List of traits
+traits <- c("Age", "Sex", "BMI", "T2D")
+
+# Loop through each trait and calculate Cochran's Q and p-values
+for (trait in traits) {
+  effect_sizes <- dat_full[, paste0("estimate_", trait, "_soma")]
+  std_errors <- dat_full[, paste0("std.error_", trait, "_soma")]
+  effect_sizes <- cbind(effect_sizes, dat_full[, paste0("estimate_", trait, "_olink")])
+  std_errors <- cbind(std_errors, dat_full[, paste0("std.error_", trait, "_olink")])
+  
+  q_results <- apply(cbind(effect_sizes, std_errors), 1, function(x) {
+    effect_sizes <- x[1:2]
+    std_errors <- x[3:4]
+    cochran_q_test(effect_sizes, std_errors)
+  })
+  
+  dat_full[, paste0("Cochrans_Q_", trait)] <- q_results[1,]
+  dat_full[, paste0("Cochrans_Q_pvalue_", trait)] <- q_results[2,]
+}
+
+# View the resulting dataframe
+print(dat_full)
+```
+
+
+
+```{r}
+### MAKE SIGNIFICANCE INDICATOR COLUMNS -- HETEROGENEITY ###
+
+p_bonferroni<-0.05/2708
+
+# Nominal Significance
+dat_full$Age_Association_Heterogeneous_p0.05<-ifelse(dat_full$Cochrans_Q_pvalue_Age<0.05, TRUE, FALSE)
+dat_full$Sex_Association_Heterogeneous_p0.05<-ifelse(dat_full$Cochrans_Q_pvalue_Sex<0.05, TRUE, FALSE)
+dat_full$BMI_Association_Heterogeneous_p0.05<-ifelse(dat_full$Cochrans_Q_pvalue_BMI<0.05, TRUE, FALSE)
+dat_full$T2D_Association_Heterogeneous_p0.05<-ifelse(dat_full$Cochrans_Q_pvalue_T2D<0.05, TRUE, FALSE)
+
+# Bonferroni Significance
+dat_full$Age_Association_Heterogeneous_p_bonferroni<-ifelse(dat_full$Cochrans_Q_pvalue_Age<p_bonferroni, TRUE, FALSE)
+dat_full$Sex_Association_Heterogeneous_p_bonferroni<-ifelse(dat_full$Cochrans_Q_pvalue_Sex<p_bonferroni, TRUE, FALSE)
+dat_full$BMI_Association_Heterogeneous_p_bonferroni<-ifelse(dat_full$Cochrans_Q_pvalue_BMI<p_bonferroni, TRUE, FALSE)
+dat_full$T2D_Association_Heterogeneous_p_bonferroni<-ifelse(dat_full$Cochrans_Q_pvalue_T2D<p_bonferroni, TRUE, FALSE)
+
+```
+
+```{r}
+# For ALL results
+
+# Filter for Age association and discordant effect size
+dat_age <- dat_full %>%
+  filter(Soma_Age_Association_p0.05 == TRUE & 
+         Olink_Age_Association_p0.05 == TRUE & 
+         Concordant_Effect_Age == FALSE)
+count_age <- nrow(dat_age)
+
+# Filter for BMI association  and discordant effect size
+dat_bmi <- dat_full %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE & 
+         Olink_BMI_Association_p0.05 == TRUE & 
+         Concordant_Effect_BMI == FALSE)
+count_bmi <- nrow(dat_bmi)
+
+# Filter for Sex association  and discordant effect size
+dat_sex <- dat_full %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE & 
+         Olink_Sex_Association_p0.05 == TRUE & 
+         Concordant_Effect_Sex == FALSE)
+count_sex <- nrow(dat_sex)
+
+# Filter for T2D association  and discordant effect size
+dat_t2d <- dat_full %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE & 
+         Olink_T2D_Association_p0.05 == TRUE & 
+         Concordant_Effect_T2D == FALSE)
+count_t2d <- nrow(dat_t2d)
+
+# Count all P<0.05 for Soma by trait
+count_soma_age <- nrow(dat_full %>%
+  filter(Soma_Age_Association_p0.05 == TRUE))
+count_soma_bmi <- nrow(dat_full %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE))
+count_soma_sex <- nrow(dat_full %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE))
+count_soma_t2d <- nrow(dat_full %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE))
+
+# Count all P<0.05 for Olink by trait
+count_olink_age <- nrow(dat_full %>%
+  filter(Olink_Age_Association_p0.05 == TRUE))
+count_olink_bmi <- nrow(dat_full %>%
+  filter(Olink_BMI_Association_p0.05 == TRUE))
+count_olink_sex <- nrow(dat_full %>%
+  filter(Olink_Sex_Association_p0.05 == TRUE))
+count_olink_t2d <- nrow(dat_full %>%
+  filter(Olink_T2D_Association_p0.05 == TRUE))
+
+# Count all P<0.05 on both by trait
+count_both_age <- nrow(dat_full %>%
+  filter(Soma_Age_Association_p0.05 == TRUE & 
+         Olink_Age_Association_p0.05 == TRUE))
+count_both_bmi <- nrow(dat_full %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE & 
+         Olink_BMI_Association_p0.05 == TRUE))
+count_both_sex <- nrow(dat_full %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE & 
+         Olink_Sex_Association_p0.05 == TRUE))
+count_both_t2d <- nrow(dat_full %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE & 
+         Olink_T2D_Association_p0.05 == TRUE))
+
+# Count all Cochran's Q P<0.05 on both by trait
+het_age <- nrow(dat_full %>%
+  filter(Age_Association_Heterogeneous_p0.05==TRUE))
+
+het_bmi <- nrow(dat_full %>%
+  filter(BMI_Association_Heterogeneous_p0.05==TRUE))
+
+het_sex <- nrow(dat_full %>%
+  filter(Sex_Association_Heterogeneous_p0.05==TRUE))
+
+het_t2d <- nrow(dat_full %>%
+  filter(T2D_Association_Heterogeneous_p0.05==TRUE))
+
+
+# Count all Cochran's Q P<0.05 on both by trait
+het_age_both <- nrow(dat_full %>%
+  filter(Soma_Age_Association_p0.05 == TRUE & 
+         Olink_Age_Association_p0.05 == TRUE & 
+           Age_Association_Heterogeneous_p0.05==TRUE))
+
+het_bmi_both <- nrow(dat_full %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE & 
+         Olink_BMI_Association_p0.05 == TRUE & 
+           BMI_Association_Heterogeneous_p0.05==TRUE))
+
+het_sex_both <- nrow(dat_full %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE & 
+         Olink_Sex_Association_p0.05 == TRUE & 
+           Sex_Association_Heterogeneous_p0.05==TRUE))
+
+het_t2d_both <- nrow(dat_full %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE & 
+         Olink_T2D_Association_p0.05 == TRUE & 
+           T2D_Association_Heterogeneous_p0.05==TRUE))
+
+# Create a summary dataframe
+summary_df <- data.frame(
+  Association = c("All Soma P<0.05 Age", "All Soma P<0.05 BMI", "All Soma P<0.05 Sex", "All Soma P<0.05 T2D",
+                  "All Olink P<0.05 Age", "All Olink P<0.05 BMI", "All Olink P<0.05 Sex", "All Olink P<0.05 T2D",
+                  "All Both P<0.05 Age", "All Both P<0.05 BMI", "All Both P<0.05 Sex", "All Both P<0.05 T2D", 
+                  "All  P<0.05 Platform-Discordant Age", "All  P<0.05 Platform-Discordant BMI", "All P<0.05 Platform-Discordant Sex", "All P<0.05 Platform-Discordant T2D",
+                  "All Cochran's Q P<0.05 Age", "All Cochran's Q P<0.05  Sex",
+                  "All Cochran's Q P<0.05  BMI", "All Cochran's Q P<0.05  T2D",
+                  "All Both P<0.05 Age and Cochran's Q P<0.05  Age", "All Both P<0.05 Sex and Cochran's Q P<0.05 Sex",
+                  "All Both P<0.05 Age and Cochran's Q P<0.05  BMI", "All Both P<0.05 T2D and Cochran's Q P<0.05 T2D"),
+  Count = c(count_soma_age, count_soma_bmi, count_soma_sex, count_soma_t2d,
+            count_olink_age, count_olink_bmi, count_olink_sex, count_olink_t2d,
+            count_both_age, count_both_bmi, count_both_sex, count_both_t2d, 
+            count_age, count_bmi, count_sex, count_t2d, 
+            het_age, het_sex, het_bmi, het_t2d,
+            het_age_both, het_sex_both, het_bmi_both, het_t2d_both
+            )
+)
+
+print(summary_df)
+```
+
+```{r}
+### Generate counts for filtered results -- one probe per uniprot id ###
+dat<-dat_full%>%filter(SeqId_Soma %in% probes_to_keep$SeqId & OlinkID %in% probes_to_keep$OlinkID)
+
+# Filter for Age association
+dat_age <- dat %>%
+  filter(Soma_Age_Association_p0.05 == TRUE & 
+         Olink_Age_Association_p0.05 == TRUE & 
+         Concordant_Effect_Age == FALSE)
+count_age <- nrow(dat_age)
+
+# Filter for BMI association
+dat_bmi <- dat %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE & 
+         Olink_BMI_Association_p0.05 == TRUE & 
+         Concordant_Effect_BMI == FALSE)
+count_bmi <- nrow(dat_bmi)
+
+# Filter for Sex association
+dat_sex <- dat %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE & 
+         Olink_Sex_Association_p0.05 == TRUE & 
+         Concordant_Effect_Sex == FALSE)
+count_sex <- nrow(dat_sex)
+
+# Filter for T2D association
+dat_t2d <- dat %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE & 
+         Olink_T2D_Association_p0.05 == TRUE & 
+         Concordant_Effect_T2D == FALSE)
+count_t2d <- nrow(dat_t2d)
+
+# Count all P<0.05 for Soma by trait
+count_soma_age <- nrow(dat %>%
+  filter(Soma_Age_Association_p0.05 == TRUE))
+count_soma_bmi <- nrow(dat %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE))
+count_soma_sex <- nrow(dat %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE))
+count_soma_t2d <- nrow(dat %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE))
+
+# Count all P<0.05 for Olink by trait
+count_olink_age <- nrow(dat %>%
+  filter(Olink_Age_Association_p0.05 == TRUE))
+count_olink_bmi <- nrow(dat %>%
+  filter(Olink_BMI_Association_p0.05 == TRUE))
+count_olink_sex <- nrow(dat %>%
+  filter(Olink_Sex_Association_p0.05 == TRUE))
+count_olink_t2d <- nrow(dat %>%
+  filter(Olink_T2D_Association_p0.05 == TRUE))
+
+# Count all P<0.05 on both by trait
+count_both_age <- nrow(dat %>%
+  filter(Soma_Age_Association_p0.05 == TRUE & 
+         Olink_Age_Association_p0.05 == TRUE))
+count_both_bmi <- nrow(dat %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE & 
+         Olink_BMI_Association_p0.05 == TRUE))
+count_both_sex <- nrow(dat %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE & 
+         Olink_Sex_Association_p0.05 == TRUE))
+count_both_t2d <- nrow(dat %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE & 
+         Olink_T2D_Association_p0.05 == TRUE))
+
+# Count all Cochran's Q P<0.05 on both by trait
+het_age <- nrow(dat %>%
+  filter(Age_Association_Heterogeneous_p0.05==TRUE))
+
+het_bmi <- nrow(dat %>%
+  filter(BMI_Association_Heterogeneous_p0.05==TRUE))
+
+het_sex <- nrow(dat %>%
+  filter(Sex_Association_Heterogeneous_p0.05==TRUE))
+
+het_t2d <- nrow(dat %>%
+  filter(T2D_Association_Heterogeneous_p0.05==TRUE))
+
+
+# Count all Cochran's Q P<0.05 on both by trait
+het_age_both <- nrow(dat %>%
+  filter(Soma_Age_Association_p0.05 == TRUE & 
+         Olink_Age_Association_p0.05 == TRUE & 
+           Age_Association_Heterogeneous_p0.05==TRUE))
+
+het_bmi_both <- nrow(dat %>%
+  filter(Soma_BMI_Association_p0.05 == TRUE & 
+         Olink_BMI_Association_p0.05 == TRUE & 
+           BMI_Association_Heterogeneous_p0.05==TRUE))
+
+het_sex_both <- nrow(dat %>%
+  filter(Soma_Sex_Association_p0.05 == TRUE & 
+         Olink_Sex_Association_p0.05 == TRUE & 
+           Sex_Association_Heterogeneous_p0.05==TRUE))
+
+het_t2d_both <- nrow(dat %>%
+  filter(Soma_T2D_Association_p0.05 == TRUE & 
+         Olink_T2D_Association_p0.05 == TRUE & 
+           T2D_Association_Heterogeneous_p0.05==TRUE))
+
+
+# Create a summary dataframe
+summary_df_filtered <- data.frame(
+  Association = c("Filtered Soma P<0.05 Age", "Filtered Soma P<0.05 BMI", "Filtered Soma P<0.05 Sex", "Filtered Soma P<0.05 T2D",
+                  "Filtered Olink P<0.05 Age", "Filtered Olink P<0.05 BMI", "Filtered Olink P<0.05 Sex", "Filtered Olink P<0.05 T2D",
+                  "Filtered Both P<0.05 Age", "Filtered Both P<0.05 BMI", "Filtered Both P<0.05 Sex", "Filtered Both P<0.05 T2D", 
+                  "Filtered P<0.05 Platform-Discordant Age", "Filtered P<0.05 Platform-Discordant BMI", "Filtered P<0.05 Platform-Discordant Sex", "Filtered P<0.05 Platform-Discordant T2D", 
+                  "Filtered Cochran's Q P<0.05 Age", "Filtered Cochran's Q P<0.05  Sex",
+                  "Filtered Cochran's Q P<0.05  BMI", "Filtered Cochran's Q P<0.05  T2D",
+                  "Filtered Both P<0.05 Age and Cochran's Q P<0.05  Age", "Filtered Both P<0.05 Sex and Cochran's Q P<0.05 Sex",
+                  "Filtered Both P<0.05 Age and Cochran's Q P<0.05  BMI", "Filtered Both P<0.05 T2D and Cochran's Q P<0.05 T2D"
+                  ),
+  Count = c(count_soma_age, count_soma_bmi, count_soma_sex, count_soma_t2d,
+            count_olink_age, count_olink_bmi, count_olink_sex, count_olink_t2d,
+            count_both_age, count_both_bmi, count_both_sex, count_both_t2d, 
+            count_age, count_bmi, count_sex, count_t2d, 
+            het_age, het_sex, het_bmi, het_t2d,
+            het_age_both, het_sex_both, het_bmi_both, het_t2d_both)
+)
+
+print(summary_df_filtered)
+```
+
+
+
+
+```{r}
+# For ALL results
+
+# Filter for Age association
+dat_age <- dat_full %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE & 
+         Olink_Age_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_Age == FALSE)
+count_age <- nrow(dat_age)
+
+# Filter for BMI association
+dat_bmi <- dat_full %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+         Olink_BMI_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_BMI == FALSE)
+count_bmi <- nrow(dat_bmi)
+
+# Filter for Sex association
+dat_sex <- dat_full %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+         Olink_Sex_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_Sex == FALSE)
+count_sex <- nrow(dat_sex)
+
+# Filter for T2D association
+dat_t2d <- dat_full %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+         Olink_T2D_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_T2D == FALSE)
+count_t2d <- nrow(dat_t2d)
+
+# Count all P<0.05 for Soma by trait
+count_soma_age <- nrow(dat_full %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE))
+count_soma_bmi <- nrow(dat_full %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE))
+count_soma_sex <- nrow(dat_full %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE))
+count_soma_t2d <- nrow(dat_full %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE))
+
+# Count all P<0.05 for Olink by trait
+count_olink_age <- nrow(dat_full %>%
+  filter(Olink_Age_Association_p_bonferroni == TRUE))
+count_olink_bmi <- nrow(dat_full %>%
+  filter(Olink_BMI_Association_p_bonferroni == TRUE))
+count_olink_sex <- nrow(dat_full %>%
+  filter(Olink_Sex_Association_p_bonferroni == TRUE))
+count_olink_t2d <- nrow(dat_full %>%
+  filter(Olink_T2D_Association_p_bonferroni == TRUE))
+
+# Count all P<0.05 on both by trait
+count_both_age <- nrow(dat_full %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE & 
+         Olink_Age_Association_p_bonferroni == TRUE))
+count_both_bmi <- nrow(dat_full %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+         Olink_BMI_Association_p_bonferroni == TRUE))
+count_both_sex <- nrow(dat_full %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+         Olink_Sex_Association_p_bonferroni == TRUE))
+count_both_t2d <- nrow(dat_full %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+         Olink_T2D_Association_p_bonferroni == TRUE))
+
+# Count all Cochran's Q P<0.05 on both by trait
+het_age <- nrow(dat_full %>%
+  filter(Age_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_bmi <- nrow(dat_full %>%
+  filter(BMI_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_sex <- nrow(dat_full %>%
+  filter(Sex_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_t2d <- nrow(dat_full %>%
+  filter(T2D_Association_Heterogeneous_p_bonferroni==TRUE))
+
+
+# Count all Cochran's Q P<Bonferroni on both by trait
+het_age_both <- nrow(dat_full %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE & 
+         Olink_Age_Association_p_bonferroni == TRUE & 
+           Age_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_bmi_both <- nrow(dat_full %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+         Olink_BMI_Association_p_bonferroni == TRUE & 
+           BMI_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_sex_both <- nrow(dat_full %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+         Olink_Sex_Association_p_bonferroni == TRUE & 
+           Sex_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_t2d_both <- nrow(dat_full %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+         Olink_T2D_Association_p_bonferroni == TRUE & 
+           T2D_Association_Heterogeneous_p_bonferroni==TRUE))
+
+# Create a summary dataframe
+bonferroni_summary_df <- data.frame(
+  Association = c("All Soma P<Bonferroni Age", "All Soma P<Bonferroni BMI", "All Soma P<Bonferroni Sex", "All Soma P<Bonferroni T2D",
+                  "All Olink P<Bonferroni Age", "All Olink P<Bonferroni BMI", "All Olink P<Bonferroni Sex", "All Olink P<Bonferroni T2D",
+                  "All Both P<Bonferroni Age", "All Both P<Bonferroni BMI", "All Both P<Bonferroni Sex", "All Both P<Bonferroni T2D", 
+                  "All Bonferroni Platform-Discordant Age", "All Bonferroni Platform-Discordant BMI", "All Bonferroni Platform-Discordant Sex", "All Bonferroni Platform-Discordant T2D",
+                  "All Cochran's Q P<Bonferroni Age", "All Cochran's Q P<Bonferroni  Sex",
+                  "All Cochran's Q P<Bonferroni  BMI", "All Cochran's Q P<Bonferroni  T2D",
+                  "All Both P<Bonferroni Age and Cochran's Q P<Bonferroni  Age", "All Both P<Bonferroni Sex and Cochran's Q P<Bonferroni Sex",
+                  "All Both P<Bonferroni Age and Cochran's Q P<Bonferroni  BMI", "All Both P<Bonferroni T2D and Cochran's Q P<Bonferroni T2D"),
+  Count = c(count_soma_age, count_soma_bmi, count_soma_sex, count_soma_t2d,
+            count_olink_age, count_olink_bmi, count_olink_sex, count_olink_t2d,
+            count_both_age, count_both_bmi, count_both_sex, count_both_t2d, 
+            count_age, count_bmi, count_sex, count_t2d,
+            het_age, het_sex, het_bmi, het_t2d,
+            het_age_both, het_sex_both, het_bmi_both, het_t2d_both)
+)
+
+print(bonferroni_summary_df)
+
+```
+
+```{r}
+### Generate counts for filtered results ###
+dat<-dat_full%>%filter(SeqId_Soma %in% probes_to_keep$SeqId & OlinkID %in% probes_to_keep$OlinkID)
+
+# Filter for Discordant Age association
+dat_age <- dat %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE & 
+         Olink_Age_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_Age == FALSE)
+count_age <- nrow(dat_age)
+
+# Filter for Discordant BMI association
+dat_bmi <- dat %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+         Olink_BMI_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_BMI == FALSE)
+count_bmi <- nrow(dat_bmi)
+
+# Filter for Discordant Sex association
+dat_sex <- dat %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+         Olink_Sex_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_Sex == FALSE)
+count_sex <- nrow(dat_sex)
+
+# Filter for Discordant T2D association
+dat_t2d <- dat %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+         Olink_T2D_Association_p_bonferroni == TRUE & 
+         Concordant_Effect_T2D == FALSE)
+count_t2d <- nrow(dat_t2d)
+
+# Count all P<Bonferroni for Soma by trait
+count_soma_age <- nrow(dat %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE))
+count_soma_bmi <- nrow(dat %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE))
+count_soma_sex <- nrow(dat %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE))
+count_soma_t2d <- nrow(dat %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE))
+
+# Count all P<Bonferroni for Olink by trait
+count_olink_age <- nrow(dat %>%
+  filter(Olink_Age_Association_p_bonferroni == TRUE))
+count_olink_bmi <- nrow(dat %>%
+  filter(Olink_BMI_Association_p_bonferroni == TRUE))
+count_olink_sex <- nrow(dat %>%
+  filter(Olink_Sex_Association_p_bonferroni == TRUE))
+count_olink_t2d <- nrow(dat %>%
+  filter(Olink_T2D_Association_p_bonferroni == TRUE))
+
+# Count all P<Bonferroni on both by trait
+count_both_age <- nrow(dat %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE & 
+         Olink_Age_Association_p_bonferroni == TRUE))
+count_both_bmi <- nrow(dat %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+         Olink_BMI_Association_p_bonferroni == TRUE))
+count_both_sex <- nrow(dat %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+         Olink_Sex_Association_p_bonferroni == TRUE))
+count_both_t2d <- nrow(dat %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+         Olink_T2D_Association_p_bonferroni == TRUE))
+
+het_age_both <- nrow(dat %>%
+  filter(Soma_Age_Association_p_bonferroni == TRUE & 
+         Olink_Age_Association_p_bonferroni == TRUE & 
+           Age_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_bmi_both <- nrow(dat %>%
+  filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+         Olink_BMI_Association_p_bonferroni == TRUE & 
+           BMI_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_sex_both <- nrow(dat %>%
+  filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+         Olink_Sex_Association_p_bonferroni == TRUE & 
+           Sex_Association_Heterogeneous_p_bonferroni==TRUE))
+
+het_t2d_both <- nrow(dat %>%
+  filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+         Olink_T2D_Association_p_bonferroni == TRUE & 
+           T2D_Association_Heterogeneous_p_bonferroni==TRUE))
+
+
+# Create a summary dataframe
+bonferroni_summary_df_filtered <- data.frame(
+  Association = c("Filtered Soma P<Bonferroni Age", "Filtered Soma P<Bonferroni BMI", "Filtered Soma P<Bonferroni Sex", "Filtered Soma P<Bonferroni T2D",
+                  "Filtered Olink P<Bonferroni Age", "Filtered Olink P<Bonferroni BMI", "Filtered Olink P<Bonferroni Sex", "Filtered Olink P<Bonferroni T2D",
+                  "Filtered Both P<Bonferroni Age", "Filtered Both P<Bonferroni BMI", "Filtered Both P<Bonferroni Sex", "Filtered Both P<Bonferroni T2D", 
+                  "Filtered Bonferroni Platform-Discordant Age", "Filtered Bonferroni Platform-Discordant BMI", "Filtered Bonferroni Platform-Discordant Sex", "Filtered Bonferroni Platform-Discordant T2D",
+                    "Filtered Cochran's Q P<Bonferroni Age", "Filtered Cochran's Q P<Bonferroni  Sex",
+                  "Filtered Cochran's Q P<Bonferroni  BMI", "Filtered Cochran's Q P<Bonferroni  T2D",
+                  "Filtered Both P<Bonferroni Age and Cochran's Q P<Bonferroni  Age", "Filtered Both P<Bonferroni Sex and Cochran's Q P<Bonferroni Sex",
+                  "Filtered Both P<Bonferroni BMI and Cochran's Q P<Bonferroni  BMI", "Filtered Both P<Bonferroni T2D and Cochran's Q P<Bonferroni T2D"),
+  Count = c(count_soma_age, count_soma_bmi, count_soma_sex, count_soma_t2d,
+            count_olink_age, count_olink_bmi, count_olink_sex, count_olink_t2d,
+            count_both_age, count_both_bmi, count_both_sex, count_both_t2d, 
+            count_age, count_bmi, count_sex, count_t2d,
+            het_age, het_sex, het_bmi, het_t2d,
+            het_age_both, het_sex_both, het_bmi_both, het_t2d_both)
+)
+
+print(bonferroni_summary_df_filtered)
+```
+
+```{r}
+counts<-rbind(summary_df, summary_df_filtered, bonferroni_summary_df, bonferroni_summary_df_filtered)
+```
+
+
+
+
+```{r}
+names(dat_full)
+
+colnames(dat_full)[colnames(dat_full) == 'Target_Full_Name_Soma_soma'] <- 'Target_Full_Name'
+
+dat_full$Target_Full_Name_Soma_olink<-NULL
+
+
+dat_full<-dat_full%>%select(UniProt, SeqId_Soma, OlinkID, Target_Full_Name,  Assay_Olink, 
+                  
+                  Soma_Age_Association_p0.05, Olink_Age_Association_p0.05, 
+                  Soma_Age_Association_p_bonferroni, Olink_Age_Association_p_bonferroni, 
+                  Concordant_Effect_Age, Age_Association_Heterogeneous_p0.05, Age_Association_Heterogeneous_p_bonferroni, 
+                  
+                  Soma_Sex_Association_p0.05, Olink_Sex_Association_p0.05, 
+                  Soma_Sex_Association_p_bonferroni, Olink_Sex_Association_p_bonferroni, 
+                  Concordant_Effect_Sex, Sex_Association_Heterogeneous_p0.05, Sex_Association_Heterogeneous_p_bonferroni, 
+                  
+                  Soma_BMI_Association_p0.05, Olink_BMI_Association_p0.05, 
+                  Soma_BMI_Association_p_bonferroni, Olink_BMI_Association_p_bonferroni, 
+                  Concordant_Effect_BMI, BMI_Association_Heterogeneous_p0.05, BMI_Association_Heterogeneous_p_bonferroni, 
+                  
+                  Soma_T2D_Association_p0.05, Olink_T2D_Association_p0.05, 
+                  Soma_T2D_Association_p_bonferroni, Olink_T2D_Association_p_bonferroni, 
+                  Concordant_Effect_T2D, T2D_Association_Heterogeneous_p0.05, T2D_Association_Heterogeneous_p_bonferroni,
+                  
+                  estimate_Age_soma, std.error_Age_soma, statistic_Age_soma, p.value_Age_soma,
+                  estimate_Age_olink, std.error_Age_olink, statistic_Age_olink, p.value_Age_olink,
+                  Cochrans_Q_Age, Cochrans_Q_pvalue_Age,
+                  
+                  estimate_Sex_soma, std.error_Sex_soma, statistic_Sex_soma, p.value_Sex_soma,
+                  estimate_Sex_olink, std.error_Sex_olink, statistic_Sex_olink, p.value_Sex_olink,
+                  Cochrans_Q_Sex, Cochrans_Q_pvalue_Sex,
+                  
+                  estimate_BMI_soma, std.error_BMI_soma, statistic_BMI_soma, p.value_BMI_soma,
+                  estimate_BMI_olink, std.error_BMI_olink, statistic_BMI_olink, p.value_BMI_olink,
+                  Cochrans_Q_BMI, Cochrans_Q_pvalue_BMI,
+                  
+                  estimate_T2D_soma, std.error_T2D_soma, statistic_T2D_soma, p.value_T2D_soma,
+                  estimate_T2D_olink, std.error_T2D_olink, statistic_T2D_olink, p.value_T2D_olink,
+                  Cochrans_Q_T2D, Cochrans_Q_pvalue_T2D)
+```
+```{r}
+write.table(dat_full, 
+             '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/across_ancestries/mesa_soma7k_olink3k_all_probes_epi_analysis_full_results_age_sex_bmi_t2d_with_heterogeneity.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(counts, 
+             '/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/across_ancestries/mesa_soma7k_olink3k_epi_COUNT_summary_age_sex_bmi_t2d_with_heterogeneity.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+
+

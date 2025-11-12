@@ -1,0 +1,218 @@
+---
+title: "adjust_for_platform_discordant_PAVs_method2"
+author: "J Nicholas"
+date: "2025-01-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+library(tidyr)
+```
+
+```{r}
+output_dir="/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_fixed_OCT2025/traits_and_covariates_files"
+
+bed_ex<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/for_collaborators/qtl_mapping_for_cac_mr/results/pqtl_mapping/cis/traits_and_covariates/mesa_soma7k_phenotype_file.bed')
+
+dat<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probe_set_protein_measures_pre_and_post_PAV_adjustment.txt')
+
+key<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_key_n2157proteins.txt')
+
+# Define the directory where extracted SNP information is located
+directory <- "/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_discordant"
+
+covar_ss<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_exam1_covariates_for_cis_tensorqtl.txt')
+
+covar_ol<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_olink3k_exam1_covariates_for_cis_tensorqtl.txt')
+```
+
+
+```{r}
+# List all files ending in .raw in the directory
+file_list <- list.files(path = directory, pattern = "\\.raw$", full.names = TRUE)
+
+# Read in each file as a list and process
+data_list <- lapply(file_list, function(file) {
+  # Extract file name without directory
+  file_name <- basename(file)
+  
+  # Generate the search pattern for the column
+  search_pattern <- paste0("X", 
+                           str_replace_all(file_name, "\\.", "_") %>% 
+                           str_remove("_raw$"))
+  
+  # Read and process the file
+  df <- read.delim(file, sep = " ")
+  
+  # Filter, select, pivot, and modify data
+  df <- df %>%
+    filter(IID %in% names(covar_ss)) %>% # Ensure filtering is based on covar's IIDs
+    select(IID, matches(search_pattern)) %>%
+    pivot_wider(
+      names_from = IID, 
+      values_from = matches(search_pattern)
+    ) %>%
+    mutate(X = search_pattern) %>%
+    select(X, everything())
+  
+  # Combine with `covar`
+  df <- rbind(covar_ss, df)
+  
+  print(df)
+  
+  # Write to output directory
+  output_file <- file.path(output_dir, paste0("/mesa_soma_covariates_adjusting_for_", search_pattern, ".txt"))
+  write.table(df, file = output_file, sep = "\t", row.names = FALSE, quote = FALSE)
+  
+})
+
+# Print completion message
+cat("Processing complete. Files saved to:", output_dir, "\n")
+```
+
+```{r}
+# List all files ending in .raw in the directory
+file_list <- list.files(path = directory, pattern = "\\.raw$", full.names = TRUE)
+
+# Read in each file as a list and process
+data_list <- lapply(file_list, function(file) {
+  # Extract file name without directory
+  file_name <- basename(file)
+  
+  # Generate the search pattern for the column
+  search_pattern <- paste0("X", 
+                           str_replace_all(file_name, "\\.", "_") %>% 
+                           str_remove("_raw$"))
+  
+  # Read and process the file
+  df <- read.delim(file, sep = " ")
+  
+  # Filter, select, pivot, and modify data
+  df <- df %>%
+    filter(IID %in% names(covar_ol)) %>% # Ensure filtering is based on covar's IIDs
+    select(IID, matches(search_pattern)) %>%
+    pivot_wider(
+      names_from = IID, 
+      values_from = matches(search_pattern)
+    ) %>%
+    mutate(X = search_pattern) %>%
+    select(X, everything())
+  
+  # Combine with `covar`
+  df <- rbind(covar_ol, df)
+  
+  print(df)
+  
+  # Write to output directory
+  output_file <- file.path(output_dir, paste0("/mesa_olink_covariates_adjusting_for_", search_pattern, ".txt"))
+  write.table(df, file = output_file, sep = "\t", row.names = FALSE, quote = FALSE)
+  
+})
+
+# Print completion message
+cat("Processing complete. Files saved to:", output_dir, "\n")
+```
+
+
+```{r}
+# Make Bed files for each trait
+dat<-left_join(dat, key, by=c("SeqID"="SeqId_Soma", "OlinkID"))
+
+soma<-dat%>%select(chr, start_tss, end_tss, IID, VariantID, SeqID, Entrez.Gene.Name, Soma)
+
+olink<-dat%>%select(chr, start_tss, end_tss, IID, VariantID, OlinkID, Entrez.Gene.Name, Olink)
+
+soma$phenotype<-paste0(soma$SeqID, "_", soma$Entrez.Gene.Name, "_", soma$VariantID)
+olink$phenotype<-paste0(olink$OlinkID, "_", olink$Entrez.Gene.Name, "_", olink$VariantID)
+
+soma<-soma%>%select(chr, start_tss, end_tss, phenotype, IID, Soma)%>%
+  tidyr::pivot_wider(
+    names_from = IID,
+    values_from = Soma
+  )%>%
+  rename("#chr"="chr", 
+              "start"="start_tss", 
+              "end"="end_tss")%>%
+  mutate(`#chr` = sub("^chr", "", `#chr`))
+  
+olink<-olink%>%select(chr, start_tss, end_tss, phenotype, IID, Olink) %>%
+  tidyr::pivot_wider(
+    names_from = IID,
+    values_from = Olink
+  )%>%rename("#chr"="chr", 
+              "start"="start_tss", 
+              "end"="end_tss")%>%
+  mutate(`#chr` = sub("^chr", "", `#chr`))
+```
+```{r}
+# Get unique phenotype values
+phenotypes <- unique(soma$phenotype)
+
+# Iterate through each phenotype and write to separate files
+lapply(phenotypes, function(phenotype_id) {
+  # Subset data for the current phenotype
+  subset_df <- soma %>% filter(phenotype == phenotype_id)
+  
+  # Generate the output file name
+  output_file <- file.path(output_dir, paste0("mesa_soma_phenotype_bed_file_", phenotype_id, ".bed"))
+  
+  # Write the subset to a file
+  write.table(subset_df, file = output_file, sep = "\t", row.names = FALSE, col.names = TRUE, quote = FALSE)
+  
+  # Print progress message (optional)
+  cat("File written for phenotype:", phenotype_id, "\n")
+})
+
+# Print completion message
+cat("Processing complete. Files saved to:", output_dir, "\n")
+```
+```{r}
+# Get unique phenotype values
+phenotypes <- unique(olink$phenotype)
+
+# Iterate through each phenotype and write to separate files
+lapply(phenotypes, function(phenotype_id) {
+  # Subset data for the current phenotype
+  subset_df <- olink %>% filter(phenotype == phenotype_id)
+  
+  # Generate the output file name
+  output_file <- file.path(output_dir, paste0("mesa_olink_phenotype_bed_file_", phenotype_id, ".bed"))
+  
+  # Write the subset to a file
+  write.table(subset_df, file = output_file, sep = "\t", row.names = FALSE, col.names = TRUE, quote = FALSE)
+  
+  # Print progress message (optional)
+  cat("File written for phenotype:", phenotype_id, "\n")
+})
+
+# Print completion message
+cat("Processing complete. Files saved to:", output_dir, "\n")
+```
+
+```{r}
+key_soma<-dat%>%
+  mutate(phenotype=paste0(SeqID, "_", Entrez.Gene.Name, "_", VariantID))%>%
+  distinct(phenotype, VariantID, SeqID, Entrez.Gene.Name, UniProt)
+
+key_olink<-dat%>%
+  mutate(phenotype=paste0(OlinkID, "_", Entrez.Gene.Name, "_", VariantID))%>%
+  distinct(phenotype, VariantID, OlinkID, Entrez.Gene.Name, UniProt)
+
+write.table(key_soma, 
+             file = paste0(output_dir, "/mesa_soma_PAV_adjustment_trait_PAV_key.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(key_olink, 
+             file = paste0(output_dir, "/mesa_olink_PAV_adjustment_trait_PAV_key.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```

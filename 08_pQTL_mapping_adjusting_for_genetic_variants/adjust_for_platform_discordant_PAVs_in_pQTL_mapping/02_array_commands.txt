@@ -1,0 +1,11 @@
+rows=$(wc -l < /users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_fixed_OCT2025/traits_and_covariates_files/mesa_olink_PAV_adjustment_trait_PAV_key.txt)
+sbatch --array=1-${rows} 02_map_olink_cispQTL_PAV_adjustment_array.sh
+
+rows=$(wc -l < /users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_fixed_OCT2025/traits_and_covariates_files/mesa_soma_PAV_adjustment_trait_PAV_key.txt)
+sbatch --array=1-${rows} 02_map_soma_cispQTL_PAV_adjustment_array.sh
+
+rows=$(wc -l < /users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_fixed_OCT2025/traits_and_covariates_files/mesa_olink_PAV_adjustment_trait_PAV_key.txt)
+sbatch --array=1-${rows} 03_susie_finemap_cispqtl_olink3k_PAV_adj.sh
+
+rows=$(wc -l < /users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_fixed_OCT2025/traits_and_covariates_files/mesa_soma_PAV_adjustment_trait_PAV_key.txt)
+sbatch --array=1-${rows} 03_susie_finemap_cispqtl_soma7k_PAV_adj.sh

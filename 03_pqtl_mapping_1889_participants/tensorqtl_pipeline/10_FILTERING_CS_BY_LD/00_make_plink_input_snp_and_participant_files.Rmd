@@ -1,0 +1,56 @@
+---
+title: "make_input_snp_and_participant_files_plink"
+author: "J Nicholas"
+date: "2024-10-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+# Define output directory
+output_dir ="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/ld/plink_input"
+
+# Participants list
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt')
+
+# cis-pQTL snp list
+cis_snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/01_joined_credible_sets/all_probes/mesa_wgsa_variants.tsv')
+
+# trans-pQTL snp list
+trans_snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/01_joined_credible_sets/all_probes/mesa_wgsa_variants.tsv')
+
+
+participants<-participants%>%mutate(FID=SAMPLE_ID)%>%
+  select(SAMPLE_ID, FID)
+
+cis_snps<-cis_snps%>%select(id)
+
+trans_snps<-trans_snps%>%select(id)
+
+write.table(participants, 
+             paste0(output_dir, '/mesa_participants_1889.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(cis_snps, 
+             paste0(output_dir,'/mesa_cispQTL_snps_allprobes.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+
+write.table(trans_snps, 
+             paste0(output_dir,'/mesa_transpQTL_snps_allprobes.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+

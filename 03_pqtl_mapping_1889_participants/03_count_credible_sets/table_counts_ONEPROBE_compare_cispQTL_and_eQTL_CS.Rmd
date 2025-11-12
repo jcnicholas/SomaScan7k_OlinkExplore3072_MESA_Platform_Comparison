@@ -1,0 +1,1158 @@
+---
+title: "pQTL_eQTL_effect_concordance_comparison"
+author: "J Nicholas"
+date: "2024-11-13"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_credible_set.txt')
+```
+
+```{r}
+snps<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/one_probe/mesa_soma7k_olink3k_cispqtl_5e-8_ONE_PROBE_per_uniprot_annotated_per_snp.txt')
+```
+
+
+```{r}
+platform_overlapping_CS <- bind_rows(
+  dat %>%
+    filter(credible_sets_overlap == TRUE, concordant == TRUE) %>%
+    summarise(
+      Condition = "Concordant Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS_Pairs = n_distinct(cs_id_soma, cs_id_olink),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE | 
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Soma_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Olink_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          Soma_CS_contains_MS_pQTL == TRUE,
+          Olink_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_pQTL),
+      N_MS_pQTL_Region = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          Soma_CS_Region_contains_MS_pQTL == TRUE,
+          Olink_CS_Region_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL_Region = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_pQTL_Region),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_PAV),
+      N_MS_PAV_Region = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          Soma_CS_Region_contains_MS_PAV == TRUE,
+          Olink_CS_Region_contains_MS_PAV == TRUE,
+        ) %>%
+      summarise(N_MS_PAV_Region = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_PAV_Region),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) |
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_pQTL == TRUE |
+          Olink_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_msPAV),
+    ),
+  
+  dat %>%
+    filter(credible_sets_overlap == TRUE, concordant == FALSE) %>%
+    summarise(
+      Condition = "Discordant Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS_Pairs = n_distinct(cs_id_soma, cs_id_olink),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE | 
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE | 
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Soma_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Olink_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          Soma_CS_contains_MS_pQTL == TRUE,
+          Olink_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_pQTL),
+      N_MS_pQTL_Region = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          Soma_CS_Region_contains_MS_pQTL == TRUE,
+          Olink_CS_Region_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL_Region = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_pQTL_Region),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_PAV),
+      N_MS_PAV_Region = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          Soma_CS_Region_contains_MS_PAV == TRUE,
+          Olink_CS_Region_contains_MS_PAV == TRUE,
+        ) %>%
+      summarise(N_MS_PAV_Region = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_MS_PAV_Region),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_pQTL == TRUE |
+          Olink_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(cs_id_soma, cs_id_olink)) %>%
+        pull(N_PAV_msPAV),
+    )
+)
+
+platform_overlapping_CS<-as.data.frame(t(platform_overlapping_CS))
+platform_overlapping_CS
+```
+
+
+
+```{r}
+platform_overlapping_Prots <- bind_rows(
+  dat %>%
+    filter(credible_sets_overlap == TRUE, concordant == TRUE) %>%
+    summarise(
+      Condition = "Concordant Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS_Pairs = n_distinct(cs_id_soma, cs_id_olink),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE | 
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(UniProt)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Soma_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Olink_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          Soma_CS_contains_MS_pQTL == TRUE,
+          Olink_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(UniProt)) %>%
+        pull(N_MS_pQTL),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(UniProt)) %>%
+        pull(N_MS_PAV),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_eQTL),
+     N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_pQTL == TRUE |
+          Olink_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == TRUE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPAV),
+    ),
+  
+  dat %>%
+    filter(credible_sets_overlap == TRUE, concordant == FALSE) %>%
+    summarise(
+      Condition = "Discordant Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS_Pairs = n_distinct(cs_id_soma, cs_id_olink),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE | 
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(UniProt)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE),
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL_both = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Soma_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL_Olink_Only = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          Soma_CS_contains_MS_pQTL == TRUE,
+          Olink_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(UniProt)) %>%
+        pull(N_MS_pQTL),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(UniProt)) %>%
+        pull(N_MS_PAV),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE |
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_pQTL == TRUE |
+          Olink_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == TRUE, concordant == FALSE,
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_PAV == TRUE |
+          Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPAV),
+    )
+)
+
+platform_overlapping_Prots<-as.data.frame(t(platform_overlapping_Prots))
+platform_overlapping_Prots
+```
+
+
+
+```{r}
+plat_spec_cs <- bind_rows(
+  dat %>%
+    filter(credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY") %>%
+    summarise(
+      Condition = "Soma Specific Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS = n_distinct(cs_id_soma),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          Soma_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_MS_pQTL),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(cs_id_soma)) %>%
+        pull(N_MS_PAV),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(cs_id_soma)) %>%
+        pull(N_PAV_msPAV),
+    ),
+  
+  dat %>%
+    filter(credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY") %>%
+    summarise(
+      Condition = "Olink Specific Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS = n_distinct(cs_id_olink),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          Olink_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_MS_pQTL),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(cs_id_olink)) %>%
+        pull(N_MS_PAV),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Olink_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(cs_id_olink)) %>%
+        pull(N_PAV_msPAV)
+    
+    )
+)
+
+plat_spec_cs
+as.data.frame(t(plat_spec_cs))
+```
+
+
+```{r}
+plat_spec_prots <- bind_rows(
+  dat %>%
+    filter(credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY") %>%
+    summarise(
+      Condition = "Soma Specific Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS = n_distinct(cs_id_soma),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(UniProt)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          Soma_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(UniProt)) %>%
+        pull(N_MS_pQTL),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(UniProt)) %>%
+        pull(N_MS_PAV),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (SomaScan_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((SomaScan_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE &
+          SomaScan_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == "SOMA_ONLY", concordant == "SOMA_ONLY",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Soma_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPAV),
+    ),
+  
+  dat %>%
+    filter(credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY") %>%
+    summarise(
+      Condition = "Olink Specific Credible Sets",
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE),
+      N_CS = n_distinct(cs_id_olink),
+      N_Prots = n_distinct(UniProt),
+      N_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE)
+        ) %>%
+        summarise(N_PAV = n_distinct(UniProt)) %>%
+        pull(N_PAV),
+      N_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_concordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_discordant_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE,
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == FALSE,
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE,
+        ) %>%
+        summarise(N_eQTL = n_distinct(UniProt)) %>%
+        pull(N_eQTL),
+      N_MS_pQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          Olink_CS_contains_MS_pQTL == TRUE,
+        ) %>%
+        summarise(N_MS_pQTL = n_distinct(UniProt)) %>%
+        pull(N_MS_pQTL),
+       N_MS_PAV = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_MS_PAV = n_distinct(UniProt)) %>%
+        pull(N_MS_PAV),
+      N_PAV_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Olink_CS_contains_GTEx_eQTL_for_pGene == TRUE)
+        ) %>%
+        summarise(N_PAV_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_eQTL),
+      N_PAV_CONC_eQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL),
+      N_PAV_CONC_eQTL_soma = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_soma = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_soma),
+      N_PAV_CONC_eQTL_olink = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          ((Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE))
+        ) %>%
+        summarise(N_PAV_CONC_eQTL_olink = n_distinct(UniProt)) %>%
+        pull(N_PAV_CONC_eQTL_olink),
+      N_PAV_msPQTL = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Olink_CS_contains_MS_pQTL == TRUE)
+        ) %>%
+        summarise(N_PAV_msPQTL = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPQTL),
+      N_PAV_msPAV = dat %>%
+        filter(
+          credible_sets_overlap == "OLINK_ONLY", concordant == "OLINK_ONLY",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE) &
+          (Olink_CS_contains_MS_PAV == TRUE)
+        ) %>%
+        summarise(N_PAV_msPAV = n_distinct(UniProt)) %>%
+        pull(N_PAV_msPAV)
+    
+    )
+)
+
+plat_spec_prots
+as.data.frame(t(plat_spec_prots))
+```
+```{r}
+dat %>%filter(
+          credible_sets_overlap == "TRUE", concordant == "FALSE",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE),
+          (Olink_CS_contains_MS_PAV == TRUE))%>%select(contains("MS"), everything())
+
+dat %>%filter(
+          credible_sets_overlap == "TRUE", concordant == "FALSE",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE),
+          (Soma_CS_contains_MS_PAV == TRUE))
+
+dat %>%filter(
+          credible_sets_overlap == "TRUE", concordant == "FALSE",
+          (Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE),
+          (Olink_CS_contains_MS_pQTL == TRUE))
+
+dat %>%filter(
+          credible_sets_overlap == "TRUE", concordant == "FALSE",
+          (Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE),
+          (Soma_CS_contains_MS_pQTL == TRUE))
+```
+
+```{r}
+dat %>%filter(
+          credible_sets_overlap == "TRUE" & 
+          concordant == "FALSE" &
+          Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene == TRUE &
+          Olink_CS_contains_GTEx_eQTL_for_pGene_with_Matching_Effects == TRUE &
+          Olink_CS_contains_Multiple_GTEx_eQTL_Conflicting_Effects == FALSE)
+
+dat %>%filter(
+          credible_sets_overlap == "TRUE" & 
+          concordant == "FALSE" &
+          (Soma_CS_contains_MS_PAV== TRUE |
+            Olink_CS_contains_MS_PAV == TRUE)
+          )
+```
+

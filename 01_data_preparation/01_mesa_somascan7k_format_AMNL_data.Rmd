@@ -1,0 +1,52 @@
+---
+title: "mesa_somascan7k_dataformatting_10302023"
+author: "J Nicholas"
+date: "2023-10-30"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+GOALS OF THIS SCRIPT: 
+- Combine data / mapping files to merge TOPMed participant IDs with sample IDs
+- Split data by exam 
+- Get data in standardized formats (rows = individual IDs, columns = protein IDs)
+
+
+```{r}
+# SomaScan 7k AMNL normalized data 
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP.txt.gz')
+
+# SomaScan 7k Sample Information file
+ss_info<-read.delim('/proj/raffieldlab/projects/MESA/SomaScan/joint_ssfs_MESA.csv', sep=",")
+
+# Bridge file for SomaScan IDs 
+bridge<-read.delim('/proj/raffieldlab/projects/MESA/SomaScan/MESA_A370_BridgeID_SIDNO_20231025.txt')
+```
+
+```{r}
+# Generate a file with EXAM 1 data only 
+
+# Matching Barcode2d Exam 1 IDs between SomaScan data and bridge file
+soma1<-merge(soma, bridge, by.x="Barcode2d", by.y="Barcode_2D1_E1")
+soma1<-soma1%>%select(sidno, Barcode2d, everything())
+ 
+length(unique(soma1$Barcode2d)) 
+
+# Filter exam 1 data so no NA subject IDs 
+soma1<-filter(soma1, !is.na(sidno)) 
+
+write.table(soma1, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/mesa_somascan7k_EXAM1_SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_IDmatched_10302023.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

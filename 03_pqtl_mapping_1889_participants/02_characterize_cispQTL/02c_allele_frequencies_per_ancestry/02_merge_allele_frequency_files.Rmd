@@ -1,0 +1,70 @@
+---
+title: "make_allele_frequency_key"
+author: "J Nicholas"
+date: "2024-06-09"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+input_dir="/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_allele_frequency_files"
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_allele_frequency_files/n1889_dec2024"
+
+# Define number of participants
+n_AFR=433
+n_AMR=220
+n_EAS=267
+n_EUR=932
+n_ALL=1889
+
+
+afr<-data.table::fread(paste0(input_dir, '/mesa_freeze10_allele_frequencies_allchr_AFR_', n_AFR, '.frq'))
+
+amr<-data.table::fread(paste0(input_dir, '/mesa_freeze10_allele_frequencies_allchr_AMR_', n_AMR, '.frq'))
+
+eas<-data.table::fread(paste0(input_dir, '/mesa_freeze10_allele_frequencies_allchr_EAS_', n_EAS, '.frq'))
+
+eur<-data.table::fread(paste0(input_dir, '/mesa_freeze10_allele_frequencies_allchr_EUR_', n_EUR, '.frq'))
+
+colnames(afr)[colnames(afr) == 'MAF'] <- 'MAF_AFR'
+colnames(amr)[colnames(amr) == 'MAF'] <- 'MAF_AMR'
+colnames(eas)[colnames(eas) == 'MAF'] <- 'MAF_EAS'
+colnames(eur)[colnames(eur) == 'MAF'] <- 'MAF_EUR'
+
+colnames(afr)[colnames(afr) == 'NCHROBS'] <- 'NCHROBS_AFR'
+colnames(amr)[colnames(amr) == 'NCHROBS'] <- 'NCHROBS_AMR'
+colnames(eas)[colnames(eas) == 'NCHROBS'] <- 'NCHROBS_EAS'
+colnames(eur)[colnames(eur) == 'NCHROBS'] <- 'NCHROBS_EUR'
+
+```
+
+
+```{r}
+af<-full_join(afr, amr, by="SNP")
+af<-full_join(af, eas, by="SNP")
+af<-full_join(af, eur, by="SNP")
+
+af<-af%>%select(SNP, MAF_AFR, MAF_AMR, MAF_EAS, MAF_EUR, 
+            NCHROBS_AFR, NCHROBS_AMR, NCHROBS_EAS, NCHROBS_EUR)
+
+# Replace underscores with colons in the SNP column
+af$SNP <- gsub("_", ":", af$SNP)
+
+# Add "chr" at the beginning of each value in the SNP column
+af$SNP <- paste0("chr", af$SNP)
+
+# A1 is "minor" allele
+
+write.table(af, 
+              file = paste0(output_dir, '/mesa_freeze10_allele_frequencies_allchr_allparticipants.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

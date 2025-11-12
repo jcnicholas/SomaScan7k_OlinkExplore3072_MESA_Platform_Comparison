@@ -1,0 +1,131 @@
+---
+title: "cispQTL_by_protein_location"
+author: "J Nicholas"
+date: "2024-12-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(ggplot2)
+```
+
+
+28% are membrane proteins and the remaining 9% are secreted14. SomaScan v4 and Olink Explore 3072 were similarly depleted of intracellular proteins (49% and 48%, respectively) and enriched with secreted proteins (21% and 24%, respectively) 
+
+Protein subcellular locations were determined using annotations from the Human Protein Atlas14, using the same approach as in Sun et al.6 where proteins annotated as ‘membrane’ by the Human Protein Atlas were considered to be membrane proteins, proteins annotated in the Human Protein Atlas as ‘secreted’ (but not ‘membrane’) considered to be secreted proteins, while other proteins were considered to be intracellular.
+
+Protein.class=="Predicted membrane proteins"
+Protein.class=="Predicted intracellular proteins"
+Secretome.location=="Secreted to blood"
+```{r}
+hpa<-read.delim('/proj/raffieldlab/users/jnichol/database_downloads/hpa/proteinatlas.tsv')
+
+pqtl<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/summary_tables_for_manuscript/all_probes/mesa_soma7k_olink3k_key_per_probe_ALL_PROBES.txt')
+
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/protein_measure_correlation_by_tissue"
+```
+```{r}
+table(hpa$RNA.tissue.specificity)
+
+table(hpa$RNA.tissue.distribution)
+
+#hpa_tissue_specific<-hpa%>%filter(RNA.tissue.distribution=="Detected in single" | 
+#               RNA.tissue.distribution=="Detected in some")
+
+hpa_tissue_specific<-hpa%>%filter(RNA.tissue.specificity=="Tissue enriched")
+
+# Split by `;` to get individual tissue:value pairs
+hpa_long <- hpa_tissue_specific %>%
+  mutate(id = row_number()) %>%
+  separate_rows(RNA.tissue.specific.nTPM, sep = ";") %>%
+  separate(RNA.tissue.specific.nTPM, into = c("tissue", "expression"), sep = ":", extra = "merge") %>%
+  mutate(
+    tissue = str_trim(tissue),
+    expression = as.numeric(str_trim(expression))
+  )
+
+hpa_long <- hpa_long %>%
+  group_by(Uniprot) %>%
+  slice_max(order_by = expression, n = 1, with_ties = FALSE) %>%
+  ungroup()
+
+
+
+# Result: each row has gene, tissue, and expression
+hpa_long<-hpa_long%>%
+  dplyr::select(Uniprot, tissue, RNA.tissue.distribution)
+
+prot_by_tissue<-left_join(pqtl, hpa_long, by=c("UniProt"="Uniprot"))
+
+```
+
+```{r}
+prot_by_tissue<-prot_by_tissue%>%filter(!is.na(tissue) & !tissue=="")
+
+# Step 1: Add count per tissue
+prot_labeled <- prot_by_tissue %>%
+  group_by(tissue) %>%
+  mutate(
+    n = n(),
+    tissue_label = paste0(tissue, " (n = ", n, ")")
+  )
+
+# Reorder tissue_label factor by median rho_all_SMP
+tissue_order <- prot_labeled %>%
+  group_by(tissue_label) %>%
+  summarise(med_rho = median(rho_all_SMP, na.rm = TRUE)) %>%
+  arrange(med_rho) %>%
+  pull(tissue_label)
+
+prot_labeled$tissue_label <- factor(prot_labeled$tissue_label, levels = tissue_order)
+
+# Plot
+p <- ggplot(prot_labeled, aes(x = tissue_label, y = rho_all_SMP)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.2, alpha = 0.5, color = "gray50") +
+  theme_bw(base_size = 11) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    plot.margin = margin(30, 30, 40, 30)
+  ) +
+  labs(title = "rho_all_SMP by Tissue", x = "Tissue", y = "Rho")
+
+p
+```
+```{r}
+# Reorder tissue_label factor by count (descending by default)
+tissue_order_by_n <- prot_labeled %>%
+  group_by(tissue_label) %>%
+  summarise(n_prot = n()) %>%
+  arrange(desc(n_prot)) %>%
+  pull(tissue_label)
+
+# Apply the new order
+prot_labeled$tissue_label <- factor(prot_labeled$tissue_label, levels = tissue_order_by_n)
+
+# Plot
+p_by_n <- ggplot(prot_labeled, aes(x = tissue_label, y = rho_all_SMP)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.2, alpha = 0.5, color = "gray50") +
+  theme_bw(base_size = 11) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    plot.margin = margin(30, 30, 40, 30)
+  ) +
+  labs(title = "rho_all_SMP by Tissue (Ordered by Number of Proteins Per Tissue)", x = "Tissue", y = "Rho")
+
+p_by_n
+
+pdf(file = file.path(output_dir, "/correlation_by_hpa_tissue_enrichment_ordered_by_n_prots_per_tissue.pdf"), width = 7, height = 6)
+print(p_by_n)
+dev.off()
+```
+```{r}
+prot_labeled%>%distinct(UniProt)
+```
+
+
+
+

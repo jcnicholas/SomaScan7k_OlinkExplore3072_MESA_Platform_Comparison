@@ -1,0 +1,158 @@
+---
+title: "mesa_correlation_histogram_with_cis_pqtl_info"
+author: "J Nicholas"
+date: "2024-05-07"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+# Read in correlation results
+cor<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_ANML_pearson_correlation_by_probe_id_n1930_ONE_PROBE_PER_UNIPROT.txt')
+
+# Read in cis-pQTL results
+cis<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_cispqtl_credible_set_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_credible_set.txt')
+
+# Name for output figure
+output_prefix<-"/proj/raffieldlab/users/jnichol/proteomics/images/correlation/histogram_with_cispqtl_info/mesa_soma7k_olink3k_oneprobe_ANML_SMP_correlation_by_cispQTL_status_n1930"
+```
+
+
+```{r}
+# Generate list of proteins with cis-pQTL on Soma
+cis_soma<-cis%>%filter(credible_set_is_significant_soma==TRUE)%>%
+  distinct(cs_id_soma, SeqId_Soma, UniProt)
+
+
+# Generate list of proteins with cis-pQTL on Olink
+cis_olink<-cis%>%filter(credible_set_is_significant_olink==TRUE)%>%
+  distinct(cs_id_olink, OlinkID, UniProt)
+
+# Add key columns to corr
+cor$platforms<-ifelse(cor$UniProt%in%cis_soma$UniProt & cor$UniProt%in%cis_olink$UniProt, "Explore & Soma", "NA")
+cor$platforms<-ifelse(cor$UniProt%in%cis_soma$UniProt & !cor$UniProt%in%cis_olink$UniProt, "Soma", cor$platforms)
+cor$platforms<-ifelse(cor$UniProt%in%cis_olink$UniProt & !cor$UniProt%in%cis_soma$UniProt, "Explore", cor$platforms)
+cor$platforms<-ifelse(!cor$UniProt%in%cis_soma$UniProt & !cor$UniProt%in%cis_olink$UniProt, "Neither", cor$platforms)
+
+table(cor$platforms)
+```
+
+```{r}
+library(ggplot2)
+
+#pdf(paste0(output_prefix, ".pdf"), width = 10, height = 6)
+
+legend_list <- c("Neither", "Soma", "Explore & Soma", "Explore")
+
+cor %>% 
+  mutate(platforms = factor(platforms, levels = legend_list)) %>% 
+  ggplot() +
+  geom_histogram(aes(x = correlation, fill = platforms), color = "black", bins = 40, alpha = 0.6) +
+  labs(x = "Pearson's correlation", y = "", fill = "Platforms") +
+  scale_x_continuous(breaks = scales::pretty_breaks(n = 10)) +
+  scale_fill_manual(values = c("#00468B", "#42B540", "#ED0000", "white"), 
+                    breaks = rev(legend_list), 
+                    labels = rev(c("Neither", "Soma", "Both", "Olink"))) +
+  theme_classic() + 
+  theme(
+    legend.position = c(0.9, 0.86),
+    legend.background = element_rect(fill = "transparent"),
+    legend.title = element_text(size = 20),
+    legend.text = element_text(size = 20),
+    axis.text.x = element_text(size = 20),
+    axis.text.y = element_text(size = 20),
+    axis.title.x = element_text(size = 25, face = "bold"),
+    axis.title.y = element_text(size = 20, face = "bold"),
+    plot.title = element_text(size = 40, face = "bold")
+  ) + 
+  guides(fill = guide_legend(override.aes = list(size = 8)))
+
+#dev.off()
+```
+```{r}
+library(ggplot2)
+
+# Define the legend list
+legend_list <- c("Neither", "Soma", "Explore & Soma", "Explore")
+
+# Create the plot object
+p <- cor %>% 
+  mutate(platforms = factor(platforms, levels = legend_list)) %>% 
+  ggplot() +
+  geom_histogram(aes(x = correlation, fill = platforms), color = "black", bins = 40, alpha = 0.6) +
+  labs(x = "Pearson's correlation", y = "Count", fill = "Platforms") +
+  scale_x_continuous(breaks = scales::pretty_breaks(n = 10)) +
+  scale_fill_manual(values = c("#00468B", "#42B540", "#ED0000", "white"), 
+                    breaks = rev(legend_list), 
+                    labels = rev(c("Neither", "Soma", "Both", "Olink"))) +
+  theme_classic() + 
+  theme(
+    legend.position = c(0.85, 0.8),  # Adjusted position to move legend inward
+    legend.background = element_rect(fill = "transparent"),
+    legend.title = element_text(size = 25),
+    legend.text = element_text(size = 25),
+    axis.text.x = element_text(size = 20),
+    axis.text.y = element_text(size = 20),
+    plot.title = element_text(size = 40, face = "bold"),
+    axis.text = element_text(size = 15),
+    axis.title = element_text(size = 25, face = "bold"),
+    plot.margin = margin(10, 30, 10, 10)  # Adjust margins to ensure nothing is cut off
+  ) + 
+  guides(fill = guide_legend(override.aes = list(size = 8)))
+
+# Save as PDF
+pdf(paste0(output_prefix, ".pdf"), width = 10, height = 6)
+print(p)
+#dev.off()
+
+# Save as PNG
+png(paste0(output_prefix, ".png"), width = 10, height = 6, units = "in", res = 300)
+print(p)
+dev.off()
+```
+
+```{r}
+### MAKE A VERSION WITH NO LEGEND FOR SLIDES ####
+library(ggplot2)
+
+# Define the legend list
+legend_list <- c("Neither", "Soma", "Explore & Soma", "Explore")
+
+# Create the plot object
+p <- cor %>% 
+  mutate(platforms = factor(platforms, levels = legend_list)) %>% 
+  ggplot() +
+  geom_histogram(aes(x = correlation, fill = platforms), color = "black", bins = 40, alpha = 0.6) +
+  labs(x = "Pearson's correlation", y = "Count") +
+  scale_x_continuous(breaks = scales::pretty_breaks(n = 10)) +
+  scale_fill_manual(values = c("#00468B", "#42B540", "#ED0000", "white"), 
+                    breaks = rev(legend_list), 
+                    labels = rev(c("Neither", "Soma", "Both", "Olink"))) +
+  theme_classic() + 
+  theme(
+    legend.position = "none",  # Hide the legend
+    axis.text.x = element_text(size = 20),
+    axis.text.y = element_text(size = 20),
+    plot.title = element_text(size = 40, face = "bold"),
+    axis.text = element_text(size = 15),
+    axis.title = element_text(size = 25, face = "bold"),
+    plot.margin = margin(10, 30, 10, 10)  # Adjust margins to ensure nothing is cut off
+  )
+
+# Save as PDF
+pdf(paste0(output_prefix, "nolegend.pdf"), width = 10, height = 6)
+print(p)
+dev.off()
+
+# Save as PNG
+png(paste0(output_prefix, "nolegend.png"), width = 10, height = 6, units = "in", res = 300)
+print(p)
+dev.off()
+
+```
+

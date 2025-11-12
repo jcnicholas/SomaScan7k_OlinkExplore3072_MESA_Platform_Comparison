@@ -1,0 +1,173 @@
+---
+title: "01_mesa_soma_invn_and_format_data_for_epi"
+author: "J Nicholas"
+date: "2024-06-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/formatted_input_data"
+
+#### READ IN DATA ####
+
+# Read in proteomics data
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/mesa_somascan7k_EXAM1_SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_IDmatched_10302023.txt') 
+
+# Read in list of participants with proteomics on both platforms, covariates, and WGS 
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt') 
+
+# read in covariates and select ones I need
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+covar<-covar%>%select('sidno', 'age1c', 'race1c', 'gender1','site1c','bmi1c','diabet1')
+
+# Read in trait key -- generated in script 00b
+key<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/traits_and_covariates/tensorqtl_pipeline_april2024/mesa_soma7k_olink3k_key_n2157proteins.txt')
+
+# read in TOPMED WGS mapping file with sequencing-based sex assignments 
+map<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list.txt')
+
+map<-map%>%select(sidno, SAMPLE_ID, SEX)
+
+map <- map %>%
+  mutate(SEX = if_else(tolower(SEX) == "male", 1, 0))
+
+# Only using sample IDs from partipant list
+colnames(participants)[colnames(participants) == 'SAMPLE_ID'] <- 'NWDID'
+
+## Filter data down for the overlapping participants ##
+dat<-inner_join(participants, dat, by=c("sidno")) 
+```
+
+
+```{r}
+#### CHECK FOR MISSING DATA ####
+
+#### HELPER FUNCTION ####
+# Function to check for missing data in each column and report results to a new dataframe
+check_missing_data <- function(data) {
+   # Create an empty dataframe to store the results
+   result_df <- data.frame(Column = character(), Missing_Percentage = numeric(), stringsAsFactors = FALSE)
+   
+   # Get the column names
+   columns <- names(data)
+   
+   # Iterate over each column
+   for (col in columns) {
+     # Count the missing values in the column
+     missing_count <- sum(is.na(data[[col]]))
+     
+     # Calculate the percentage of missing values
+     missing_percentage <- (missing_count / nrow(data)) * 100
+     
+     # Add the column name and the percentage of missing values to the result dataframe
+     result_df <- rbind(result_df, data.frame(Column = col, Missing_Percentage = missing_percentage, stringsAsFactors = FALSE))
+   }
+   
+   # Return the result dataframe
+   return(result_df)
+ }
+
+## Check for missing data in batch combined data ##  
+# Apply function to batch combined data
+ missing_dat <- check_missing_data(dat)
+ 
+ # Check for % missing >5% in batch combined data
+missing_dat<-subset(missing_dat,Missing_Percentage!=0)
+missing_dat # No missing data? although missing a few NWDIDs.
+```
+
+```{r}
+## Standardize data for proteins within batch ##
+
+# Create a NEW traits array containing proteomic data (dependent variables) 
+traits<-dat %>% select(starts_with("seq"))
+
+for (z in names(traits)){
+  dat[[paste0(z,"_std")]]<-scale(dat[[paste0(z)]])
+}
+
+# select columns with standardized traits
+traits_std<-select(dat,ends_with("_std")) 
+
+
+# histograms of first 2 standardized traits
+mapply(hist,as.data.frame(traits_std[,1:2]),
+       main=colnames(traits_std[,1:2]),
+       xlab=colnames(traits_std[,1:2]))
+```
+
+
+```{r}
+## INVERSE NORMALIZE STANDARDIZED DATA HERE ##
+
+# write in the inverse normalize function - INVN 
+INVN <- function(x){
+ return(qnorm((rank(x,na.last="keep")-0.5)/sum(!is.na(x))))
+}
+
+#apply inverse normalize function to standardized traits across batches
+for (z in names(traits_std)){
+  dat[[paste0(z,"_INVN")]]<-INVN(dat[[paste0(z)]])
+}
+
+#select columns with standardized, imputed, inverse normalized traits
+traits_invn<-select(dat,ends_with("_INVN"))
+
+#histograms of inverse normalized data
+mapply(hist,as.data.frame(traits_invn[,1:2]),
+       main=colnames(traits_invn[,1:2]),
+       xlab=colnames(traits_invn[,1:2]))
+
+
+```
+
+```{r}
+## FORMAT/SLIM DOWN FILE ##
+colnames(dat)[colnames(dat) == 'SAMPLE_ID'] <- 'NWDID'
+
+dat<-dat%>%select(sidno:ANMLFractionUsed_0_5, ends_with("_std_INVN"))
+
+#remove suffix
+colnames(dat) = gsub("_std_INVN", "", colnames(dat))
+```
+
+```{r}
+# Filter data down to overlapping proteins
+overlapping_traits <- key$SeqId_Soma
+
+# Selecting the overlapping traits
+dat <- dat %>%
+  select(sidno:ANMLFractionUsed_0_5, all_of(overlapping_traits))
+```
+
+
+```{r}
+dat<-merge(covar, dat, by="sidno")
+
+dat<-dat%>%select(sidno:ANMLFractionUsed_0_5, SEX, everything())
+
+dat <- dat %>%
+  mutate(SEX = if_else(SEX == "male", 1, 0))
+
+length(unique(dat$sidno))
+length(unique(dat$NWDID))
+```
+
+
+
+```{r}
+write.table(dat, 
+              file = paste0(output_dir, '/mesa_soma7k_invn_with_covar.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

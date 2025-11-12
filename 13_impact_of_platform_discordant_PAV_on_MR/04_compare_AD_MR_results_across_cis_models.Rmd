@@ -1,0 +1,1046 @@
+---
+title: "compare AD MR results across cis models"
+output: html_document
+date: "2025-07-25"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+input_dir<-"/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/"
+
+all<-read.delim(paste0(input_dir, 'soma_olink_AD_MR_all_cispQTL_instruments.txt'))
+
+no_platform_discordant_pav_instruments<-read.delim(paste0(input_dir, 'soma_olink_AD_MR_no_discordant_PAV_instruments.txt'))
+
+no_platform_discordant_or_specific_pav_instruments<-read.delim(paste0(input_dir, 'soma_olink_AD_MR_no_discordant_or_plat_specific_PAV_instruments.txt'))
+```
+
+```{r}
+### GENERATE COUNTS FOR MR MODEL WITH ALL CIS-PQTL INSTRUMENTS
+
+# Step 1: Add all flags to working table
+all_flagged <- all %>%
+  mutate(
+    P_Soma_sig = P_value_Soma < 0.05,
+    P_Olink_sig = P_value_Olink < 0.05,
+    Both_Sig = P_Soma_sig & P_Olink_sig,
+    Soma_only_Sig = P_Soma_sig & !P_Olink_sig,
+    Olink_only_Sig = !P_Soma_sig & P_Olink_sig,
+    Opposite_Direction = sign(Estimate_Soma) != sign(Estimate_Olink) &
+                         !is.na(Estimate_Soma) & !is.na(Estimate_Olink),
+    Opposite_Direction_Both_Sig = Both_Sig & Opposite_Direction
+  )
+
+# Step 2: Define category labels and corresponding filters
+category_filters <- list(
+  `Soma p < 0.05` = all_flagged$P_Soma_sig,
+  `Olink p < 0.05` = all_flagged$P_Olink_sig,
+  `Both p < 0.05` = all_flagged$Both_Sig,
+  `Soma only p < 0.05` = all_flagged$Soma_only_Sig,
+  `Olink only p < 0.05` = all_flagged$Olink_only_Sig,
+  `Opposite effect directions` = all_flagged$Opposite_Direction,
+  `Opposite directions among Both p < 0.05` = all_flagged$Opposite_Direction_Both_Sig
+)
+# Step 3: Generate category summary and append testing status rows
+summary_with_flags <- lapply(names(category_filters), function(label) {
+  filt <- category_filters[[label]]
+  subset <- all_flagged[filt, ]
+  
+  tibble(
+    Category = label,
+    N_Genes = n_distinct(subset$Gene),
+    N_PAV_Soma = n_distinct(subset$Gene[subset$Any_PAV_Signal_Soma == TRUE]),
+    N_PAV_Olink = n_distinct(subset$Gene[subset$Any_PAV_Signal_Olink == TRUE]),
+    N_Discordant_PAV_Soma = n_distinct(subset$Gene[subset$Any_Platform_Discordant_PAV_Signal_Soma == TRUE]),
+    N_Discordant_PAV_Olink = n_distinct(subset$Gene[subset$Any_Platform_Discordant_PAV_Signal_Olink == TRUE]),
+    N_Specific_PAV_Soma = n_distinct(subset$Gene[subset$Any_Platform_Specific_PAV_Soma == TRUE]),
+    N_Specific_PAV_Olink = n_distinct(subset$Gene[subset$Any_Platform_Specific_PAV_Olink == TRUE])
+  )
+}) %>%
+  bind_rows() %>%
+  bind_rows(
+   tibble(
+      Category = "Tested on Both",
+      N_Genes = all_flagged %>%
+        filter(!is.na(P_value_Soma) & !is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Both p<0.05",
+      N_Genes = all_flagged %>%
+        filter(!is.na(P_value_Soma) & !is.na(P_value_Olink) &
+                 P_value_Soma<0.05 & P_value_Olink<0.05) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Soma only",
+      N_Genes = all_flagged %>%
+        filter(!is.na(P_value_Soma) & is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Olink only",
+      N_Genes = all_flagged %>%
+        filter(is.na(P_value_Soma) & !is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    )
+  )
+
+
+
+# View final table
+summary_with_flags%>%filter(Category=="Tested on Both p<0.05" | 
+                              Category=="Both p < 0.05" | 
+                              Category=="Opposite directions among Both p < 0.05" |
+                              Category=="Soma only p < 0.05" | 
+                               Category=="Olink only p < 0.05")
+
+summary_with_flags
+```
+
+```{r}
+### GENERATE COUNTS FOR MR MODEL WITH NO PLAT DISCORDANT PAV INSTRUMENTS
+
+# Step 1: Add all flags to working table
+nodiscPAV_flagged <- no_platform_discordant_pav_instruments %>%
+  mutate(
+    P_Soma_sig = P_value_Soma < 0.05,
+    P_Olink_sig = P_value_Olink < 0.05,
+    Both_Sig = P_Soma_sig & P_Olink_sig,
+    Soma_only_Sig = P_Soma_sig & !P_Olink_sig,
+    Olink_only_Sig = !P_Soma_sig & P_Olink_sig,
+    Opposite_Direction = sign(Estimate_Soma) != sign(Estimate_Olink) &
+                         !is.na(Estimate_Soma) & !is.na(Estimate_Olink),
+    Opposite_Direction_Both_Sig = Both_Sig & Opposite_Direction
+  )
+
+# Step 2: Define category labels and corresponding filters
+category_filters <- list(
+  `Soma p < 0.05` = nodiscPAV_flagged$P_Soma_sig,
+  `Olink p < 0.05` = nodiscPAV_flagged$P_Olink_sig,
+  `Both p < 0.05` = nodiscPAV_flagged$Both_Sig,
+  `Soma only p < 0.05` = nodiscPAV_flagged$Soma_only_Sig,
+  `Olink only p < 0.05` = nodiscPAV_flagged$Olink_only_Sig,
+  `Opposite effect directions` = nodiscPAV_flagged$Opposite_Direction,
+  `Opposite directions among Both p < 0.05` = nodiscPAV_flagged$Opposite_Direction_Both_Sig
+)
+
+# Step 3: For each category, count how many genes meet the condition AND also have each PAV flag TRUE
+summary_with_flags <- lapply(names(category_filters), function(label) {
+  filt <- category_filters[[label]]
+  subset <- nodiscPAV_flagged[filt, ]
+  
+  tibble(
+    Category = label,
+    N_Genes = n_distinct(subset$Gene),
+    N_PAV_Soma = n_distinct(subset$Gene[subset$Any_PAV_Signal_Soma == TRUE]),
+    N_PAV_Olink = n_distinct(subset$Gene[subset$Any_PAV_Signal_Olink == TRUE]),
+    N_Discordant_PAV_Soma = n_distinct(subset$Gene[subset$Any_Platform_Discordant_PAV_Signal_Soma == TRUE]),
+    N_Discordant_PAV_Olink = n_distinct(subset$Gene[subset$Any_Platform_Discordant_PAV_Signal_Olink == TRUE]),
+    N_Specific_PAV_Soma = n_distinct(subset$Gene[subset$Any_Platform_Specific_PAV_Soma == TRUE]),
+    N_Specific_PAV_Olink = n_distinct(subset$Gene[subset$Any_Platform_Specific_PAV_Olink == TRUE])
+  )
+}) %>%
+  bind_rows()%>%
+  bind_rows(
+   tibble(
+      Category = "Tested on Both",
+      N_Genes = no_platform_discordant_pav_instruments %>%
+        filter(!is.na(P_value_Soma) & !is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Both p<0.05",
+      N_Genes = no_platform_discordant_pav_instruments %>%
+        filter(!is.na(P_value_Soma) & !is.na(P_value_Olink) 
+               & P_value_Soma<0.05 & P_value_Olink<0.05) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Soma only",
+      N_Genes = no_platform_discordant_pav_instruments %>%
+        filter(!is.na(P_value_Soma) & is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Olink only",
+      N_Genes = no_platform_discordant_pav_instruments %>%
+        filter(is.na(P_value_Soma) & !is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    )
+  )
+
+
+# View final table
+summary_with_flags%>%filter(Category=="Both p < 0.05" | 
+                              Category=="Opposite directions among Both p < 0.05" |
+                              Category=="Soma only p < 0.05" | 
+                               Category=="Olink only p < 0.05")
+
+summary_with_flags
+```
+
+
+```{r}
+### GENERATE COUNTS FOR MR MODEL WITH NO PLAT DISCORDANT or PLAT SPECIFIC PAV INSTRUMENTS
+
+# Step 1: Add all flags to working table
+noPAV_flagged <- no_platform_discordant_or_specific_pav_instruments %>%
+  mutate(
+    P_Soma_sig = P_value_Soma < 0.05,
+    P_Olink_sig = P_value_Olink < 0.05,
+    Both_Sig = P_Soma_sig & P_Olink_sig,
+    Soma_only_Sig = P_Soma_sig & !P_Olink_sig,
+    Olink_only_Sig = !P_Soma_sig & P_Olink_sig,
+    Opposite_Direction = sign(Estimate_Soma) != sign(Estimate_Olink) &
+                         !is.na(Estimate_Soma) & !is.na(Estimate_Olink),
+    Opposite_Direction_Both_Sig = Both_Sig & Opposite_Direction
+  )
+
+# Step 2: Define category labels and corresponding filters
+category_filters <- list(
+  `Soma p < 0.05` = noPAV_flagged$P_Soma_sig,
+  `Olink p < 0.05` = noPAV_flagged$P_Olink_sig,
+  `Both p < 0.05` = noPAV_flagged$Both_Sig,
+  `Soma only p < 0.05` = noPAV_flagged$Soma_only_Sig,
+  `Olink only p < 0.05` = noPAV_flagged$Olink_only_Sig,
+  `Opposite effect directions` = noPAV_flagged$Opposite_Direction,
+  `Opposite directions among Both p < 0.05` = noPAV_flagged$Opposite_Direction_Both_Sig
+)
+
+# Step 3: For each category, count how many genes meet the condition AND also have each PAV flag TRUE
+summary_with_flags <- lapply(names(category_filters), function(label) {
+  filt <- category_filters[[label]]
+  subset <- noPAV_flagged[filt, ]
+  
+  tibble(
+    Category = label,
+    N_Genes = n_distinct(subset$Gene),
+    N_PAV_Soma = n_distinct(subset$Gene[subset$Any_PAV_Signal_Soma == TRUE]),
+    N_PAV_Olink = n_distinct(subset$Gene[subset$Any_PAV_Signal_Olink == TRUE]),
+    N_Discordant_PAV_Soma = n_distinct(subset$Gene[subset$Any_Platform_Discordant_PAV_Signal_Soma == TRUE]),
+    N_Discordant_PAV_Olink = n_distinct(subset$Gene[subset$Any_Platform_Discordant_PAV_Signal_Olink == TRUE]),
+    N_Specific_PAV_Soma = n_distinct(subset$Gene[subset$Any_Platform_Specific_PAV_Soma == TRUE]),
+    N_Specific_PAV_Olink = n_distinct(subset$Gene[subset$Any_Platform_Specific_PAV_Olink == TRUE])
+  )
+}) %>%
+  bind_rows()%>%
+  bind_rows(
+    tibble(
+      Category = "Tested on Both",
+      N_Genes = no_platform_discordant_or_specific_pav_instruments %>%
+        filter(!is.na(P_value_Soma) & !is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Both p<0.05",
+      N_Genes = no_platform_discordant_or_specific_pav_instruments %>%
+        filter(!is.na(P_value_Soma) & !is.na(P_value_Olink) 
+               & P_value_Soma<0.05 & P_value_Olink<0.05) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Soma only",
+      N_Genes = no_platform_discordant_or_specific_pav_instruments %>%
+        filter(!is.na(P_value_Soma) & is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    ),
+    tibble(
+      Category = "Tested on Olink only",
+      N_Genes = no_platform_discordant_or_specific_pav_instruments %>%
+        filter(is.na(P_value_Soma) & !is.na(P_value_Olink)) %>%
+        distinct(Gene) %>%
+        nrow(),
+      N_PAV_Soma = NA,
+      N_PAV_Olink = NA,
+      N_Discordant_PAV_Soma = NA,
+      N_Discordant_PAV_Olink = NA,
+      N_Specific_PAV_Soma = NA,
+      N_Specific_PAV_Olink = NA
+    )
+  )
+  
+
+# View final table
+summary_with_flags%>%filter(Category=="Both p < 0.05" | 
+                              Category=="Opposite directions among Both p < 0.05" |
+                              Category=="Soma only p < 0.05" | 
+                               Category=="Olink only p < 0.05")
+
+summary_with_flags
+```
+
+```{r}
+# 1) Genes tested on BOTH platforms in each dataset
+tested_both_all   <- all_flagged %>% 
+  filter(!is.na(P_value_Soma), !is.na(P_value_Olink)) %>% distinct(Gene) %>% pull()
+
+tested_both_nodisc <- no_platform_discordant_pav_instruments %>% 
+  filter(!is.na(P_value_Soma), !is.na(P_value_Olink)) %>% distinct(Gene) %>% pull()
+
+tested_both_noPAV <- no_platform_discordant_or_specific_pav_instruments %>% 
+  filter(!is.na(P_value_Soma), !is.na(P_value_Olink)) %>% distinct(Gene) %>% pull()
+
+# Genes tested on both platforms IN ALL THREE datasets
+common_genes <- Reduce(intersect, list(tested_both_all, tested_both_nodisc, tested_both_noPAV))
+
+# 2) Helper to count significance categories + tested total for a given data.frame
+count_sig <- function(df, label) {
+  df2 <- df %>%
+    filter(Gene %in% common_genes, !is.na(P_value_Soma), !is.na(P_value_Olink)) %>%
+    mutate(
+      Soma_sig  = P_value_Soma  < 0.05,
+      Olink_sig = P_value_Olink < 0.05,
+      Category = case_when(
+        Soma_sig & Olink_sig ~ "Both p<0.05",
+        Soma_sig & !Olink_sig ~ "Soma only p<0.05",
+        !Soma_sig & Olink_sig ~ "Olink only p<0.05",
+        TRUE ~ "Neither"
+      )
+    )
+  
+  # Counts by category
+  cat_counts <- df2 %>%
+    count(Category, name = "N_Genes") %>%
+    tidyr::complete(
+      Category = c("Both p<0.05", "Soma only p<0.05", "Olink only p<0.05", "Neither"),
+      fill = list(N_Genes = 0)
+    )
+  
+  # Add the "Tested on Both" total
+  bind_rows(
+    cat_counts,
+    tibble(Category = "Tested on Both", N_Genes = n_distinct(df2$Gene))
+  ) %>%
+    mutate(Dataset = label, .before = 1)
+}
+
+# 3) Build long and wide summaries across the three datasets
+sig_summary_long <- bind_rows(
+  count_sig(all_flagged, "All instruments"),
+  count_sig(no_platform_discordant_pav_instruments, "No discordant PAV"),
+  count_sig(no_platform_discordant_or_specific_pav_instruments, "No discordant/specific PAV")
+) %>%
+  arrange(Dataset, factor(Category, 
+    levels = c("Tested on Both","Both p<0.05","Soma only p<0.05","Olink only p<0.05","Neither")))
+
+sig_summary_wide <- sig_summary_long %>%
+  tidyr::pivot_wider(names_from = Category, values_from = N_Genes) %>%
+  select(Dataset, `Tested on Both`, `Soma only p<0.05`, `Olink only p<0.05`, `Both p<0.05`, `Neither`)
+
+sig_summary_wide <- sig_summary_long %>%
+  tidyr::pivot_wider(names_from = Category, values_from = N_Genes) %>%
+  # make sure missing categories are zero before sums
+  mutate(
+    `Soma only p<0.05`  = dplyr::coalesce(`Soma only p<0.05`, 0L),
+    `Olink only p<0.05` = dplyr::coalesce(`Olink only p<0.05`, 0L),
+    `Both p<0.05`       = dplyr::coalesce(`Both p<0.05`, 0L),
+    `Neither`           = dplyr::coalesce(`Neither`, 0L),
+    `Tested on Both`    = dplyr::coalesce(`Tested on Both`, 0L),
+    Total_Soma_sig  = `Soma only p<0.05`  + `Both p<0.05`,
+    Total_Olink_sig = `Olink only p<0.05` + `Both p<0.05`
+  ) %>%
+  select(
+    Dataset, `Tested on Both`,
+    `Soma only p<0.05`, `Olink only p<0.05`, `Both p<0.05`, `Neither`,
+    Total_Soma_sig, Total_Olink_sig
+  )
+
+# View
+sig_summary_long
+sig_summary_wide
+
+```
+
+```{r}
+# --- Step 0: ensure `common_genes` is defined as you already did ---
+
+# Step 1: per-gene significance flags for each dataset (restricted to common_genes)
+per_gene_sig <- function(df) {
+  df %>%
+    dplyr::filter(!is.na(P_value_Soma), !is.na(P_value_Olink), Gene %in% common_genes) %>%
+    dplyr::group_by(Gene) %>%
+    dplyr::summarise(
+      Soma_sig  = any(P_value_Soma  < 0.05, na.rm = TRUE),
+      Olink_sig = any(P_value_Olink < 0.05, na.rm = TRUE),
+      .groups = "drop"
+    )
+}
+
+base   <- per_gene_sig(all_flagged) %>% dplyr::rename(base_Soma = Soma_sig, base_Olink = Olink_sig)
+nodisc <- per_gene_sig(no_platform_discordant_pav_instruments) %>% dplyr::rename(nd_Soma = Soma_sig, nd_Olink = Olink_sig)
+noPAV  <- per_gene_sig(no_platform_discordant_or_specific_pav_instruments) %>% dplyr::rename(np_Soma = Soma_sig, np_Olink = Olink_sig)
+
+# Step 2: join
+joined <- base %>%
+  dplyr::inner_join(nodisc, by = "Gene") %>%
+  dplyr::inner_join(noPAV, by = "Gene")
+
+# helper to summarize one dataset's columns
+one_summary <- function(df, soma_col, olink_col, label) {
+  soma  <- df[[soma_col]]
+  olink <- df[[olink_col]]
+  tibble::tibble(
+    Dataset         = label,
+    Tested_on_Both_Platforms_3_models  = length(common_genes),
+    Soma_sig        = sum(soma),
+    Olink_sig       = sum(olink),
+    Both_sig        = sum(soma & olink),
+    Soma_only_sig   = sum(soma & !olink),
+    Olink_only_sig  = sum(!soma & olink),
+    Neither_sig     = sum(!soma & !olink)
+  )
+}
+
+# Step 3: per-model summaries
+sum_base   <- one_summary(joined, "base_Soma", "base_Olink", "All instruments")
+sum_nodisc <- one_summary(joined, "nd_Soma",   "nd_Olink",   "No discordant PAV")
+sum_noPAV  <- one_summary(joined, "np_Soma",   "np_Olink",   "No discordant/specific PAV")
+
+# Step 4: across-model (ANY) union per gene
+across <- joined %>%
+  dplyr::transmute(
+    Gene,
+    Soma_any  = base_Soma | nd_Soma | np_Soma,
+    Olink_any = base_Olink | nd_Olink | np_Olink,
+    Both_any  = (base_Soma & base_Olink) | (nd_Soma & nd_Olink) | (np_Soma & np_Olink)
+  )
+
+sum_across <- tibble::tibble(
+  Dataset         = "Across models (any)",
+  Tested_on_Both_Platforms_3_models  = length(common_genes),
+  Soma_sig        = sum(across$Soma_any),
+  Olink_sig       = sum(across$Olink_any),
+  Both_sig        = sum(across$Both_any),
+  Soma_only_sig   = sum(across$Soma_any & !across$Olink_any),
+  Olink_only_sig  = sum(!across$Soma_any & across$Olink_any),
+  Neither_sig     = sum(!across$Soma_any & !across$Olink_any)
+)
+
+# Final summary table
+summary_table <- dplyr::bind_rows(sum_base, sum_nodisc, sum_noPAV, sum_across)
+
+summary_table
+
+```
+```{r}
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(purrr)
+
+# ----- helper to compute one block (per instrument set) -----
+.calc_block <- function(df) {
+  tibble(
+    Category = c("SomaScan MR", "Olink pQTL MR", "SomaScan MR + Olink MR"),
+    Tested = c(
+      n_distinct(df$Gene[!is.na(df$P_value_Soma)]),
+      n_distinct(df$Gene[!is.na(df$P_value_Olink)]),
+      n_distinct(df$Gene[!is.na(df$P_value_Soma) & !is.na(df$P_value_Olink)])
+    ),
+    Sig_n = c(
+      n_distinct(df$Gene[df$P_value_Soma < 0.05]),
+      n_distinct(df$Gene[df$P_value_Olink < 0.05]),
+      n_distinct(df$Gene[df$P_value_Soma < 0.05 & df$P_value_Olink < 0.05])
+    )
+  ) %>%
+    mutate(`Significant (p<0.05)` = sprintf("%d (%d%%)", Sig_n, round(100 * Sig_n / Tested))) %>%
+    select(Category, Tested, `Significant (p<0.05)`)
+}
+
+# ----- compute each instrument set -----
+blk_all    <- .calc_block(all) %>%
+  rename(`All cis-pQTL • Tested` = Tested,
+         `All cis-pQTL • Significant (p<0.05)` = `Significant (p<0.05)`)
+
+blk_nodisc <- .calc_block(no_platform_discordant_pav_instruments) %>%
+  rename(`No platform-discordant PAV • Tested` = Tested,
+         `No platform-discordant PAV • Significant (p<0.05)` = `Significant (p<0.05)`)
+
+blk_noPAV  <- .calc_block(no_platform_discordant_or_specific_pav_instruments) %>%
+  rename(`No platform-discordant or platform-specific PAV • Tested` = Tested,
+         `No platform-discordant or platform-specific PAV • Significant (p<0.05)` = `Significant (p<0.05)`)
+
+# ----- final table -----
+mr_table <- reduce(list(blk_all, blk_nodisc, blk_noPAV), left_join, by = "Category")
+
+mr_table
+
+```
+
+
+```{r}
+# ---- helper to parse "n (pct%)" back into integer ----
+parse_sig_n <- function(x) as.integer(str_extract(x, "^[0-9]+"))
+
+# ---- add new column ----
+mr_table_final <- mr_table_final %>%
+  mutate(
+    sig_all    = parse_sig_n(`All cis-pQTL • Significant (p<0.05)`),
+    sig_noPAV  = parse_sig_n(`No platform-discordant or platform-specific PAV • Significant (p<0.05)`),
+    Tested_all = `All cis-pQTL • Tested`,
+    Tested_noPAV = `No platform-discordant or platform-specific PAV • Tested`
+  )
+
+# compute overlap gene sets for accuracy
+get_sig_genes <- function(df, platform = c("Soma","Olink","Both")) {
+  platform <- match.arg(platform)
+  if (platform == "Soma") {
+    unique(df$Gene[df$P_value_Soma < 0.05])
+  } else if (platform == "Olink") {
+    unique(df$Gene[df$P_value_Olink < 0.05])
+  } else {
+    unique(df$Gene[df$P_value_Soma < 0.05 & df$P_value_Olink < 0.05])
+  }
+}
+
+# for each category, count how many sig in noPAV but not in all
+calc_new_sigs <- function(cat) {
+  if (cat == "SomaScan MR" | cat == "Genes tested on Soma in all 3 models") {
+    sig_all    <- get_sig_genes(all, "Soma")
+    sig_noPAV  <- get_sig_genes(no_platform_discordant_or_specific_pav_instruments, "Soma")
+  } else if (cat == "Olink pQTL MR" | cat == "Genes tested on Olink in all 3 models") {
+    sig_all    <- get_sig_genes(all, "Olink")
+    sig_noPAV  <- get_sig_genes(no_platform_discordant_or_specific_pav_instruments, "Olink")
+  } else {
+    sig_all    <- get_sig_genes(all, "Both")
+    sig_noPAV  <- get_sig_genes(no_platform_discordant_or_specific_pav_instruments, "Both")
+  }
+  length(setdiff(sig_noPAV, sig_all))
+}
+
+mr_table_final <- mr_table_final %>%
+  rowwise() %>%
+  mutate(`New sigs in No disc/spec vs All cis-pQTL` = calc_new_sigs(Category)) %>%
+  ungroup() %>%
+  select(-sig_all, -sig_noPAV, -Tested_all, -Tested_noPAV)
+
+mr_table_final
+```
+```{r}
+# ---- helper to get sig gene sets ----
+get_sig_genes <- function(df, platform = c("Soma","Olink","Both")) {
+  platform <- match.arg(platform)
+  if (platform == "Soma") {
+    unique(df$Gene[df$P_value_Soma < 0.05])
+  } else if (platform == "Olink") {
+    unique(df$Gene[df$P_value_Olink < 0.05])
+  } else {
+    unique(df$Gene[df$P_value_Soma < 0.05 & df$P_value_Olink < 0.05])
+  }
+}
+
+# ---- function to compute new sigs for the "No disc" block ----
+calc_newly_sig_nodisc <- function(cat) {
+  if (cat %in% c("SomaScan MR","Genes tested on Soma in all 3 models")) {
+    sig_all    <- get_sig_genes(all, "Soma")
+    sig_nodisc <- get_sig_genes(no_platform_discordant_pav_instruments, "Soma")
+  } else if (cat %in% c("Olink pQTL MR","Genes tested on Olink in all 3 models")) {
+    sig_all    <- get_sig_genes(all, "Olink")
+    sig_nodisc <- get_sig_genes(no_platform_discordant_pav_instruments, "Olink")
+  } else {
+    sig_all    <- get_sig_genes(all, "Both")
+    sig_nodisc <- get_sig_genes(no_platform_discordant_pav_instruments, "Both")
+  }
+  
+  # count sig in No disc but not in All cis
+  length(setdiff(sig_nodisc, sig_all))
+}
+
+# ---- add ONE new column under "No platform-discordant PAV" ----
+mr_table_final <- mr_table_final %>%
+  rowwise() %>%
+  mutate(`No platform-discordant PAV • Newly significant vs All cis` =
+           calc_newly_sig_nodisc(Category)) %>%
+  ungroup()
+
+mr_table_final
+```
+
+
+```{r}
+# Step 1: per-gene significance flags for each dataset (restricted to common_genes)
+per_gene_sig <- function(df) {
+  df %>%
+    dplyr::filter(!is.na(P_value_Soma), !is.na(P_value_Olink), Gene %in% common_genes) %>%
+    dplyr::group_by(Gene) %>%
+    dplyr::summarise(
+      Soma_sig  = any(P_value_Soma  < 0.05, na.rm = TRUE),
+      Olink_sig = any(P_value_Olink < 0.05, na.rm = TRUE),
+      .groups = "drop"
+    )
+}
+
+base   <- per_gene_sig(all_flagged) %>% dplyr::rename(base_Soma = Soma_sig, base_Olink = Olink_sig)
+nodisc <- per_gene_sig(no_platform_discordant_pav_instruments) %>% dplyr::rename(nd_Soma = Soma_sig, nd_Olink = Olink_sig)
+noPAV  <- per_gene_sig(no_platform_discordant_or_specific_pav_instruments) %>% dplyr::rename(np_Soma = Soma_sig, np_Olink = Olink_sig)
+
+# Step 2: join together
+joined <- base %>%
+  dplyr::inner_join(nodisc, by = "Gene") %>%
+  dplyr::inner_join(noPAV, by = "Gene")
+
+# Step 3: basic summaries per dataset
+one_summary <- function(df, soma_col, olink_col, label) {
+  soma  <- df[[soma_col]]
+  olink <- df[[olink_col]]
+  tibble::tibble(
+    Dataset         = label,
+    Tested_on_Both_Platforms_3_models  = length(common_genes),
+    Soma_sig        = sum(soma),
+    Olink_sig       = sum(olink),
+    Both_sig        = sum(soma & olink),
+    Soma_only_sig   = sum(soma & !olink),
+    Olink_only_sig  = sum(!soma & olink),
+    Neither_sig     = sum(!soma & !olink)
+  )
+}
+
+sum_base   <- one_summary(joined, "base_Soma", "base_Olink", "All instruments")
+sum_nodisc <- one_summary(joined, "nd_Soma",   "nd_Olink",   "No discordant PAV")
+sum_noPAV  <- one_summary(joined, "np_Soma",   "np_Olink",   "No discordant/specific PAV")
+
+# Step 4: across-model (ANY) union
+across <- joined %>%
+  dplyr::transmute(
+    Gene,
+    Soma_any  = base_Soma | nd_Soma | np_Soma,
+    Olink_any = base_Olink | nd_Olink | np_Olink,
+    Both_any  = (base_Soma & base_Olink) | (nd_Soma & nd_Olink) | (np_Soma & np_Olink)
+  )
+
+sum_across <- tibble::tibble(
+  Dataset         = "Across models (any)",
+  Tested_on_Both_Platforms_3_models  = length(common_genes),
+  Soma_sig        = sum(across$Soma_any),
+  Olink_sig       = sum(across$Olink_any),
+  Both_sig        = sum(across$Both_any),
+  Soma_only_sig   = sum(across$Soma_any & !across$Olink_any),
+  Olink_only_sig  = sum(!across$Soma_any & across$Olink_any),
+  Neither_sig     = sum(!across$Soma_any & !across$Olink_any)
+)
+
+# Step 5: rescued counts relative to base
+# (significant in filtered dataset but not in base)
+rescued_nodisc <- tibble::tibble(
+  Dataset = "No discordant PAV",
+  Rescued_Soma   = sum(!joined$base_Soma & joined$nd_Soma),
+  Rescued_Olink  = sum(!joined$base_Olink & joined$nd_Olink),
+  Rescued_Both   = sum(!(joined$base_Soma & joined$base_Olink) &
+                       joined$nd_Soma & joined$nd_Olink)
+)
+
+rescued_noPAV <- tibble::tibble(
+  Dataset = "No discordant/specific PAV",
+  Rescued_Soma   = sum(!joined$base_Soma & joined$np_Soma),
+  Rescued_Olink  = sum(!joined$base_Olink & joined$np_Olink),
+  Rescued_Both   = sum(!(joined$base_Soma & joined$base_Olink) &
+                       joined$np_Soma & joined$np_Olink)
+)
+
+# Step 6: combine summaries and rescued columns
+summary_table <- dplyr::bind_rows(sum_base, sum_nodisc, sum_noPAV, sum_across) %>%
+  dplyr::left_join(
+    dplyr::bind_rows(rescued_nodisc, rescued_noPAV),
+    by = "Dataset"
+  ) %>%
+  dplyr::mutate(
+    Rescued_Soma  = dplyr::coalesce(Rescued_Soma, 0L),
+    Rescued_Olink = dplyr::coalesce(Rescued_Olink, 0L),
+    Rescued_Both  = dplyr::coalesce(Rescued_Both, 0L)
+  )
+
+summary_table
+
+```
+
+
+```{r}
+ss_sig_all<-all%>%filter(P_value_Soma<0.05)
+ss_disc_pav<-no_platform_discordant_or_specific_pav_instruments%>%filter(P_value_Soma<0.05)
+```
+
+```{r}
+get_sig_sets <- function(df) {
+  list(
+    Soma_sig = unique(df$Gene[df$P_value_Soma < 0.05]),
+    Olink_sig = unique(df$Gene[df$P_value_Olink < 0.05]),
+    Soma_all = unique(df$Gene[!is.na(df$P_value_Soma)]),
+    Olink_all = unique(df$Gene[!is.na(df$P_value_Olink)])
+  )
+}
+
+# Get sets
+all_sets <- get_sig_sets(all)
+pav_sets <- get_sig_sets(no_platform_discordant_pav_instruments)
+pav_spec_sets <- get_sig_sets(no_platform_discordant_or_specific_pav_instruments)
+
+# Define helper to compute both loss and not-tested stats with genes
+get_loss_and_missing <- function(platform, all_set, compare_set, label_suffix) {
+  sig_col <- paste0(platform, "_sig")
+  all_col <- paste0(platform, "_all")
+
+  lost <- setdiff(all_set[[sig_col]], compare_set[[sig_col]])
+  missing <- setdiff(all_set[[sig_col]], compare_set[[all_col]])
+
+  lost_tested <- intersect(lost, compare_set[[all_col]])
+
+  tibble(
+    Category = c(
+      paste(platform, ": Lost significance in", label_suffix),
+      paste(platform, ": Not tested in", label_suffix)
+    ),
+    N_Genes = c(length(lost_tested), length(missing)),
+    Genes = c(list(lost_tested), list(missing))
+  )
+}
+
+# Apply to both platforms and both PAV filtering conditions
+soma_pav_rows <- get_loss_and_missing("Soma", all_sets, pav_sets, "no_platform_discordant_pav_instruments")
+soma_spec_rows <- get_loss_and_missing("Soma", all_sets, pav_spec_sets, "no_platform_discordant_or_specific_pav_instruments")
+olink_pav_rows <- get_loss_and_missing("Olink", all_sets, pav_sets, "no_platform_discordant_pav_instruments")
+olink_spec_rows <- get_loss_and_missing("Olink", all_sets, pav_spec_sets, "no_platform_discordant_or_specific_pav_instruments")
+
+# Gained significance rows with gene lists
+gained_rows <- tibble(
+  Category = c(
+    "Soma: Gained significance in no_platform_discordant_pav_instruments",
+    "Soma: Gained significance in no_platform_discordant_or_specific_pav_instruments",
+    "Olink: Gained significance in no_platform_discordant_pav_instruments",
+    "Olink: Gained significance in no_platform_discordant_or_specific_pav_instruments"
+  ),
+  Genes = list(
+    setdiff(pav_sets$Soma_sig, all_sets$Soma_sig),
+    setdiff(pav_spec_sets$Soma_sig, all_sets$Soma_sig),
+    setdiff(pav_sets$Olink_sig, all_sets$Olink_sig),
+    setdiff(pav_spec_sets$Olink_sig, all_sets$Olink_sig)
+  )
+) %>%
+  mutate(N_Genes = lengths(Genes)) %>%
+  select(Category, N_Genes, Genes)
+
+# Final summary with gene lists
+change_summary <- bind_rows(
+  soma_pav_rows,
+  soma_spec_rows,
+  gained_rows[1:2, ],
+  olink_pav_rows,
+  olink_spec_rows,
+  gained_rows[3:4, ]
+)
+
+change_summary_flat <- change_summary %>%
+  mutate(Gene_List = sapply(Genes, function(x) paste(x, collapse = ", "))) %>%
+  select(-Genes)  # Remove original list if you only want strings
+
+change_summary_flat
+```
+
+```{r}
+# Are any proteins that BECOME significant in no_platform_discordant_or_specific_pav_instruments on Soma significant on Olink in all model? 
+# Get genes that become significant on Soma in the filtered set
+soma_gained_spec <- setdiff(pav_spec_sets$Soma_sig, all_sets$Soma_sig)
+
+# Get genes significant on Olink in the full model
+olink_sig_all <- all_sets$Olink_sig
+
+# Find overlap
+soma_gained_and_olink_sig <- intersect(soma_gained_spec, olink_sig_all)
+
+# Return as a data frame
+df_overlap <- tibble(
+  Gene = soma_gained_and_olink_sig
+)
+
+df_overlap
+
+all%>%filter(P_value_Olink<0.05)%>%
+  filter(Gene=="GDF15")
+```
+  
+```{r}
+# Get genes that become significant on Olink in the filtered set
+olink_gained_spec <- setdiff(pav_spec_sets$Olink_sig, all_sets$Olink_sig)
+
+# Get genes significant on Soma in the full model
+soma_sig_all <- all_sets$Soma_sig
+
+# if you want to check which of these are also Soma significant in full model
+overlap <- intersect(olink_gained_spec, soma_sig_all)
+
+overlap
+```
+
+
+```{r}
+library(dplyr)
+library(purrr)
+library(rlang)
+
+# ---------- Columns to keep ----------
+soma_cols <- c(
+  "Gene","Probe_Soma","Estimate_Soma","StdError_Soma","P_value_Soma",
+  "CI_lower_Soma","CI_upper_Soma","N_SNPs_Soma","Fstat_Soma",
+  "Any_PAV_Signal_Soma","Any_Platform_Discordant_PAV_Signal_Soma",
+  "N_PAV_Signal_TRUE_Soma","Any_Platform_Specific_PAV_Soma"
+)
+
+olink_cols <- c(
+  "Gene","Probe_Olink","Outcome_Olink","Method_Olink","Estimate_Olink",
+  "StdError_Olink","P_value_Olink","CI_lower_Olink","CI_upper_Olink",
+  "N_SNPs_Olink","Fstat_Olink","Any_PAV_Signal_Olink",
+  "Any_Platform_Discordant_PAV_Signal_Olink","N_PAV_Signal_TRUE_Olink",
+  "Any_Platform_Specific_PAV_Olink"
+)
+
+# ---------- Helper: choose 1 row per PROBE (lowest platform p-value) ----------
+pick_rep_by_probe <- function(df, platform = c("Soma","Olink")) {
+  platform <- match.arg(platform)
+  pcol   <- if (platform == "Soma") "P_value_Soma" else "P_value_Olink"
+  probe  <- if (platform == "Soma") "Probe_Soma"  else "Probe_Olink"
+
+  df %>%
+    filter(!is.na(.data[[pcol]]), !is.na(.data[[probe]])) %>%
+    group_by(.data[[probe]]) %>%
+    slice_min(.data[[pcol]], with_ties = FALSE) %>%
+    ungroup()
+}
+
+# ---------- Helper: build one model block with a PREFIX (not touching Probe) ----------
+one_model_block <- function(df, platform = c("Soma","Olink"),
+                            model_prefix, keep_cols, keep_gene = FALSE) {
+  platform <- match.arg(platform)
+  probe_col <- if (platform == "Soma") "Probe_Soma" else "Probe_Olink"
+
+  x <- pick_rep_by_probe(df, platform) %>% select(any_of(keep_cols))
+
+  # Optionally drop Gene for non-baseline blocks so we keep Gene only once
+  if (!keep_gene && "Gene" %in% names(x)) x <- select(x, -Gene)
+
+  # Prefix every column EXCEPT the probe (and Gene if present)
+  dont_prefix <- c(probe_col, if ("Gene" %in% names(x)) "Gene")
+  to_prefix   <- setdiff(names(x), dont_prefix)
+
+  x %>%
+    rename_with(~ paste0(model_prefix, "__", .x), all_of(to_prefix))
+}
+
+# ========================= SOMA TABLE =========================
+soma_allcis_prefix   <- "All_cis_pQTL"
+soma_nodisc_prefix   <- "No_Platform_Discordant_PAVs"
+soma_nodspec_prefix  <- "No_Platform_Discordant_or_Specific_PAVs"  # requested label
+
+soma_allcis <- one_model_block(all, platform="Soma",
+                               model_prefix = soma_allcis_prefix,
+                               keep_cols = soma_cols,
+                               keep_gene = TRUE)
+
+soma_nodisc <- one_model_block(no_platform_discordant_pav_instruments, platform="Soma",
+                               model_prefix = soma_nodisc_prefix,
+                               keep_cols = soma_cols,
+                               keep_gene = FALSE)
+
+soma_nodspec <- one_model_block(no_platform_discordant_or_specific_pav_instruments, platform="Soma",
+                                model_prefix = soma_nodspec_prefix,
+                                keep_cols = soma_cols,
+                                keep_gene = FALSE)
+
+soma_summary_per_probe <- reduce(
+  list(soma_allcis, soma_nodisc, soma_nodspec),
+  ~ left_join(.x, .y, by = "Probe_Soma")
+) %>% arrange(Probe_Soma)
+
+# ========================= OLINK TABLE =========================
+olink_allcis_prefix   <- "All_cis_pQTL"
+olink_nodisc_prefix   <- "No_Platform_Discordant_PAVs"
+olink_nodspec_prefix  <- "No_Platform_Discordant_or_Specific_PAVs"  # requested label
+
+olink_allcis <- one_model_block(all, platform="Olink",
+                                model_prefix = olink_allcis_prefix,
+                                keep_cols = olink_cols,
+                                keep_gene = TRUE)
+
+olink_nodisc <- one_model_block(no_platform_discordant_pav_instruments, platform="Olink",
+                                model_prefix = olink_nodisc_prefix,
+                                keep_cols = olink_cols,
+                                keep_gene = FALSE)
+
+olink_nodspec <- one_model_block(no_platform_discordant_or_specific_pav_instruments, platform="Olink",
+                                 model_prefix = olink_nodspec_prefix,
+                                 keep_cols = olink_cols,
+                                 keep_gene = FALSE)
+
+olink_summary_per_probe <- reduce(
+  list(olink_allcis, olink_nodisc, olink_nodspec),
+  ~ left_join(.x, .y, by = "Probe_Olink")
+) %>% arrange(Probe_Olink)
+
+# Inspect / save
+# View(soma_summary_per_probe); View(olink_summary_per_probe)
+# write.csv(soma_summary_per_probe,  "soma_summary_per_probe.csv",  row.names = FALSE)
+# write.csv(olink_summary_per_probe, "olink_summary_per_probe.csv", row.names = FALSE)
+
+olink_summary_per_probe<-olink_summary_per_probe %>%
+  select(-contains("Method"), -contains("Outcome"),
+         -"No_Platform_Discordant_or_Specific_PAVs__Any_Platform_Specific_PAV_Olink", 
+         -"No_Platform_Discordant_or_Specific_PAVs__N_PAV_Signal_TRUE_Olink",
+         -"No_Platform_Discordant_or_Specific_PAVs__Any_Platform_Discordant_PAV_Signal_Olink", 
+         "No_Platform_Discordant_PAVs__Any_Platform_Discordant_PAV_Signal_Olink")
+
+soma_summary_per_probe<-soma_summary_per_probe %>%
+  select(-contains("Method"), -contains("Outcome"),
+         -"No_Platform_Discordant_or_Specific_PAVs__Any_Platform_Specific_PAV_Soma", 
+         -"No_Platform_Discordant_or_Specific_PAVs__N_PAV_Signal_TRUE_Soma",
+         -"No_Platform_Discordant_or_Specific_PAVs__Any_Platform_Discordant_PAV_Signal_Soma", 
+         "No_Platform_Discordant_PAVs__Any_Platform_Discordant_PAV_Signal_Soma")
+
+
+# ---- helper to add tested/sig flags with model prefixes ----
+add_summary_flags <- function(df, platform = c("Soma","Olink")) {
+  platform <- match.arg(platform)
+  probe_col <- if (platform == "Soma") "Probe_Soma" else "Probe_Olink"
+  
+  # model prefixes consistent with summary_per_probe
+  pref_all    <- "All_cis_pQTL"
+  pref_nodisc <- "No_Platform_Discordant_PAVs"
+  pref_nospec <- "No_Platform_Discordant_or_Specific_PAVs"
+  
+  # p-value column names in the summary_per_probe
+  p_all    <- paste0(pref_all, "__P_value_", platform)
+  p_nodisc <- paste0(pref_nodisc, "__P_value_", platform)
+  p_nospec <- paste0(pref_nospec, "__P_value_", platform)
+  
+  df_flags <- df %>%
+    mutate(
+      !!paste0(pref_all,    "__Tested") := !is.na(.data[[p_all]]),
+      !!paste0(pref_nodisc, "__Tested") := !is.na(.data[[p_nodisc]]),
+      !!paste0(pref_nospec, "__Tested") := !is.na(.data[[p_nospec]]),
+      
+      !!paste0(pref_all,    "__Sig") := .data[[p_all]]    < 0.05,
+      !!paste0(pref_nodisc, "__Sig") := .data[[p_nodisc]] < 0.05,
+      !!paste0(pref_nospec, "__Sig") := .data[[p_nospec]] < 0.05,
+      
+      !!paste0(pref_nodisc, "__NewlySig_vs_All") :=
+        (.data[[paste0(pref_nodisc, "__Sig")]] & !.data[[paste0(pref_all, "__Sig")]]),
+      
+      !!paste0(pref_nospec, "__NewlySig_vs_All") :=
+        (.data[[paste0(pref_nospec, "__Sig")]] & !.data[[paste0(pref_all, "__Sig")]])
+    )
+  
+  # reorder: Gene, Probe, all flags, then everything else
+  flag_cols <- c(
+    paste0(pref_all, "__Tested"),    paste0(pref_nodisc, "__Tested"),    paste0(pref_nospec, "__Tested"),
+    paste0(pref_all, "__Sig"),       paste0(pref_nodisc, "__Sig"),       paste0(pref_nospec, "__Sig"),
+    paste0(pref_nodisc, "__NewlySig_vs_All"), paste0(pref_nospec, "__NewlySig_vs_All")
+  )
+  
+  df_flags %>%
+    select(Gene, !!probe_col, all_of(flag_cols), everything())
+}
+
+# ---- apply ----
+soma_summary_per_probe  <- add_summary_flags(soma_summary_per_probe,  "Soma")
+olink_summary_per_probe <- add_summary_flags(olink_summary_per_probe, "Olink")
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/tables_for_manuscript"
+
+write.table(soma_summary_per_probe, 
+              file = paste0(output_dir, '/soma_AD_MR_results_summary.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink_summary_per_probe, 
+              file = paste0(output_dir, '/olink_AD_MR_results_summary.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+```
+

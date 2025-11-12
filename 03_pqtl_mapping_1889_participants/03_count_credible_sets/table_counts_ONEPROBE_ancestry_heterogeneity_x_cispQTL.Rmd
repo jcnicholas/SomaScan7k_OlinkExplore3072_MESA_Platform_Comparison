@@ -1,0 +1,341 @@
+---
+title: "table4_ancestry_heterogeneity"
+author: "J Nicholas"
+date: "2024-07-08"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir="/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/07_counts_for_tables"
+
+input_dir="/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889"
+# Read in full summary by prot
+dat<-read.delim(paste0(input_dir, '/summary_tables_for_manuscript/all_probes/mesa_soma7k_olink3k_key_per_probe_ALL_PROBES.txt'))
+
+colnames(dat)[colnames(dat) == 'pair_rank'] <- 'pair_rank'
+
+# Read in protein correlation estimates
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/interplatform_heterogeneity_by_ancestry/mesa_soma7k_olink3k_correlation_and_heterogeneity_by_ancestry_08232024.txt')
+probes_to_keep<-corr%>%filter(pair_rank==1)
+
+dat<-left_join(dat, probes_to_keep)
+```
+
+
+```{r}
+total_n_prots<-n_distinct(dat$UniProt)
+
+n_prots_het_p0.05<-dat%>%filter(Cross_Ancestry_Heterogeneity_p0.05=="Y")
+n_prots_het_p0.05<-n_distinct(n_prots_het_p0.05$UniProt)
+
+n_prots_het_pBon<-dat%>%filter(Cross_Ancestry_Heterogeneity_pBonferroni=="Y")
+n_prots_het_pBon<-n_distinct(n_prots_het_pBon$UniProt)
+```
+
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(stringr)
+
+# Helper to coerce common encodings to logical
+to_logical <- function(x) {
+  if (is.logical(x)) dplyr::coalesce(x, FALSE)
+  else if (is.numeric(x)) dplyr::coalesce(x != 0, FALSE)
+  else if (is.character(x)) dplyr::coalesce(tolower(trimws(x)) %in% c("true","t","1","y","yes"), FALSE)
+  else rep(FALSE, length(x))
+}
+
+# Safe accessor (all FALSE if column missing)
+lgl <- function(df, col) if (col %in% names(df)) to_logical(df[[col]]) else rep(FALSE, nrow(df))
+
+# Denominator
+total_n_prots <- dplyr::n_distinct(dat$UniProt[!is.na(dat$UniProt)])
+
+per_uniprot <- dat %>%
+  mutate(
+    # cis (either platform)
+    cis_seq   = lgl(dat, "SeqID_has_cispQTL"),
+    cis_ol    = lgl(dat, "OlinkID_has_cispQTL"),
+    cis_any   = cis_seq | cis_ol,
+
+    # cis + PAV
+    pav_cis_seq = lgl(dat, "SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene"),
+    pav_cis_ol  = lgl(dat, "OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene"),
+    cis_pav_any = (cis_seq & pav_cis_seq) | (cis_ol & pav_cis_ol),
+
+    # cis ancestry-diff
+    cis_anc_seq = lgl(dat, "SeqID_associates_with_ancestry_differentiated_cis_pQTL"),
+    cis_anc_ol  = lgl(dat, "OlinkID_associates_with_ancestry_differentiated_cis_pQTL"),
+    cis_anc_any = (cis_seq & cis_anc_seq) | (cis_ol & cis_anc_ol),
+
+    # cis PAV ancestry-diff
+    pav_cis_anc_seq = lgl(dat, "SeqID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene"),
+    pav_cis_anc_ol  = lgl(dat, "OlinkID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene"),
+    cis_pav_anc_any = (cis_seq & pav_cis_anc_seq) | (cis_ol & pav_cis_anc_ol),
+
+    # trans (either platform)
+    trans_seq   = lgl(dat, "SeqID_has_transpQTL"),
+    trans_ol    = lgl(dat, "OlinkID_has_transpQTL"),
+    trans_any   = trans_seq | trans_ol,
+
+    # trans ancestry-diff (Seq uses ...transpQTL; Olink uses ...trans_pQTL)
+    trans_anc_seq = lgl(dat, "SeqID_associates_with_ancestry_differentiated_transpQTL"),
+    trans_anc_ol  = lgl(dat, "OlinkID_associates_with_ancestry_differentiated_trans_pQTL"),
+    trans_anc_any = (trans_seq & trans_anc_seq) | (trans_ol & trans_anc_ol)
+  ) %>%
+  group_by(UniProt) %>%
+  summarise(
+    cis_any         = any(cis_any,         na.rm = TRUE),
+    cis_pav_any     = any(cis_pav_any,     na.rm = TRUE),
+    cis_anc_any     = any(cis_anc_any,     na.rm = TRUE),
+    cis_pav_anc_any = any(cis_pav_anc_any, na.rm = TRUE),
+    trans_any       = any(trans_any,       na.rm = TRUE),
+    trans_anc_any   = any(trans_anc_any,   na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    # NEW: non-ancestry-differentiated cis+trans (either platform)
+    cis_plus_trans_any = cis_any & trans_any,
+    # Existing: ancestry-differentiated cis (or PAV-anc cis) AND ancestry-differentiated trans (either platform)
+    cis_plus_trans_anc = (cis_anc_any | cis_pav_anc_any) & trans_anc_any
+  )
+
+final_counts <- tibble(
+  Condition = c(
+    "cis-pQTL (either platform)",
+    "cis-pQTL PAV (either platform)",
+    "cis-pQTL Ancestry Differentiated (either platform)",
+    "cis-pQTL PAV -- Ancestry Differentiated (either platform)",
+    "trans-pQTL (either platform)",
+    "trans-pQTL Ancestry Differentiated (either platform)",
+    "cis+trans (either platform)",                            # <-- NEW
+    "cis+trans Ancestry Differentiated (either platform)"
+  ),
+  N = c(
+    sum(per_uniprot$cis_any),
+    sum(per_uniprot$cis_pav_any),
+    sum(per_uniprot$cis_anc_any),
+    sum(per_uniprot$cis_pav_anc_any),
+    sum(per_uniprot$trans_any),
+    sum(per_uniprot$trans_anc_any),
+    sum(per_uniprot$cis_plus_trans_any),                     # <-- NEW
+    sum(per_uniprot$cis_plus_trans_anc)
+  )
+) %>%
+  mutate(
+    Percent = if (total_n_prots > 0) (N / total_n_prots) * 100 else NA_real_
+  )
+
+final_counts
+```
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(stringr)
+
+# --- helpers (same as before) ---
+to_logical <- function(x) {
+  if (is.logical(x)) dplyr::coalesce(x, FALSE)
+  else if (is.numeric(x)) dplyr::coalesce(x != 0, FALSE)
+  else if (is.character(x)) dplyr::coalesce(tolower(trimws(x)) %in% c("true","t","1","y","yes"), FALSE)
+  else rep(FALSE, length(x))
+}
+lgl <- function(df, col) if (col %in% names(df)) to_logical(df[[col]]) else rep(FALSE, nrow(df))
+
+# Build per-UniProt flags (either platform), then derive combined flags
+build_per_uniprot <- function(df) {
+  df %>%
+    mutate(
+      # cis
+      cis_seq       = lgl(df, "SeqID_has_cispQTL"),
+      cis_ol        = lgl(df, "OlinkID_has_cispQTL"),
+      cis_any       = cis_seq | cis_ol,
+
+      # cis + PAV
+      pav_cis_seq   = lgl(df, "SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene"),
+      pav_cis_ol    = lgl(df, "OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene"),
+      cis_pav_any   = (cis_seq & pav_cis_seq) | (cis_ol & pav_cis_ol),
+
+      # cis ancestry-diff
+      cis_anc_seq   = lgl(df, "SeqID_associates_with_ancestry_differentiated_cis_pQTL"),
+      cis_anc_ol    = lgl(df, "OlinkID_associates_with_ancestry_differentiated_cis_pQTL"),
+      cis_anc_any   = (cis_seq & cis_anc_seq) | (cis_ol & cis_anc_ol),
+
+      # cis PAV ancestry-diff
+      pav_cis_anc_seq = lgl(df, "SeqID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene"),
+      pav_cis_anc_ol  = lgl(df, "OlinkID_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene"),
+      cis_pav_anc_any = (cis_seq & pav_cis_anc_seq) | (cis_ol & pav_cis_anc_ol),
+
+      # trans
+      trans_seq     = lgl(df, "SeqID_has_transpQTL"),
+      trans_ol      = lgl(df, "OlinkID_has_transpQTL"),
+      trans_any     = trans_seq | trans_ol,
+
+      # trans ancestry-diff (Seq uses ...transpQTL; Olink uses ...trans_pQTL)
+      trans_anc_seq = lgl(df, "SeqID_associates_with_ancestry_differentiated_transpQTL"),
+      trans_anc_ol  = lgl(df, "OlinkID_associates_with_ancestry_differentiated_trans_pQTL"),
+      trans_anc_any = (trans_seq & trans_anc_seq) | (trans_ol & trans_anc_ol)
+    ) %>%
+    group_by(UniProt) %>%
+    summarise(
+      cis_any         = any(cis_any,         na.rm = TRUE),
+      cis_pav_any     = any(cis_pav_any,     na.rm = TRUE),
+      cis_anc_any     = any(cis_anc_any,     na.rm = TRUE),
+      cis_pav_anc_any = any(cis_pav_anc_any, na.rm = TRUE),
+      trans_any       = any(trans_any,       na.rm = TRUE),
+      trans_anc_any   = any(trans_anc_any,   na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      # combined rows
+      cis_plus_trans_any = cis_any & trans_any,                                   # NEW non-ancestry combined
+      cis_plus_trans_anc = (cis_anc_any | cis_pav_anc_any) & trans_anc_any        # ancestry-diff combined
+    )
+}
+
+summarize_counts <- function(per_uniprot, denom) {
+  tibble(
+    Condition = c(
+      "cis-pQTL (either platform)",
+      "cis-pQTL PAV (either platform)",
+      "cis-pQTL Ancestry Differentiated (either platform)",
+      "cis-pQTL PAV -- Ancestry Differentiated (either platform)",
+      "trans-pQTL (either platform)",
+      "trans-pQTL Ancestry Differentiated (either platform)",
+      "cis+trans (either platform)",
+      "cis+trans Ancestry Differentiated (either platform)"
+    ),
+    N = c(
+      sum(per_uniprot$cis_any),
+      sum(per_uniprot$cis_pav_any),
+      sum(per_uniprot$cis_anc_any),
+      sum(per_uniprot$cis_pav_anc_any),
+      sum(per_uniprot$trans_any),
+      sum(per_uniprot$trans_anc_any),
+      sum(per_uniprot$cis_plus_trans_any),
+      sum(per_uniprot$cis_plus_trans_anc)
+    )
+  ) %>%
+    mutate(Percent = if (denom > 0) (N / denom) * 100 else NA_real_)
+}
+
+# --- 1) Overall (if you still want it) ---
+total_n_all <- n_distinct(dat$UniProt[!is.na(dat$UniProt)])
+per_uni_all <- build_per_uniprot(dat)
+final_counts_all <- summarize_counts(per_uni_all, total_n_all)
+
+# --- 2) Heterogeneity p < 0.05 subset ---
+het_p005_mask <- lgl(dat, "Cross_Ancestry_Heterogeneity_p0.05")
+dat_p005 <- dat[het_p005_mask, , drop = FALSE]
+total_n_p005 <- n_distinct(dat_p005$UniProt[!is.na(dat_p005$UniProt)])
+per_uni_p005 <- build_per_uniprot(dat_p005)
+final_counts_p005 <- summarize_counts(per_uni_p005, total_n_p005) %>%
+  mutate(Group = "Heterogeneity p<0.05")
+
+# --- 3) Heterogeneity Bonferroni subset ---
+het_bonf_mask <- lgl(dat, "Cross_Ancestry_Heterogeneity_pBonferroni")
+dat_bonf <- dat[het_bonf_mask, , drop = FALSE]
+total_n_bonf <- n_distinct(dat_bonf$UniProt[!is.na(dat_bonf$UniProt)])
+per_uni_bonf <- build_per_uniprot(dat_bonf)
+final_counts_bonf <- summarize_counts(per_uni_bonf, total_n_bonf) %>%
+  mutate(Group = "Heterogeneity Bonferroni")
+
+# (optional) bind all together for a single table
+final_counts_all %>%
+  mutate(Group = "All proteins") %>%
+  bind_rows(final_counts_p005, final_counts_bonf) %>%
+  relocate(Group)
+
+```
+
+
+
+```{r}
+ancestry_diff<-dat %>%filter(Cross_Ancestry_Heterogeneity_pBonferroni==TRUE & 
+           (UniProt_has_cis_pQTL_on_Soma==TRUE | UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           ((UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Soma==TRUE) 
+            | (UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink==TRUE & UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Olink==TRUE)))
+```
+
+
+```{r}
+### PULL THE ANCESTRY DIFFERENTIATED PAV VARIANTS INTO ANCESTRY_DIFF SUMMARY
+persnp<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/04_annotated_credible_sets/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+persnp<-persnp%>%filter(UniProt%in%ancestry_diff$UniProt)%>%
+  filter(VEP_PAV_for_protein_encoding_gene==TRUE &
+           Ancestry_Differentiated_Variant==TRUE)%>%
+  select(UniProt, Entrez.Gene.Name, cs_id_soma, cs_id_olink,
+         credible_sets_overlap, concordant, variant_id, af, starts_with("MAF"),  everything())
+
+ancestry_diff_summary<-left_join(persnp, probes_to_keep, by=c("UniProt"))%>%select(variant_id, 
+                                                                                   UniProt, Target.Name, SeqId_Soma,
+                                                            OlinkID.x, SeqId, 
+                                                            OlinkID.y,
+                                                            everything())
+
+ancestry_diff_summary$OlinkID.x<-NULL
+ancestry_diff_summary$SeqId_Soma<-NULL
+
+colnames(ancestry_diff_summary)[colnames(ancestry_diff_summary) == 'OlinkID.y'] <- 'OlinkID'
+
+ancestry_diff_summary<-ancestry_diff_summary%>%select(variant_id, UniProt:MAF_X2_pvalue, Pearsons_correlation_anml:p_value, everything())
+ancestry_diff_summary
+```
+
+
+```{r}
+write.table(ancestry_diff_summary, 
+             paste0(output_dir, "/mesa_soma7k_olink3k_one_probe_ancestry_heterogeneity_x_cispQTL_status.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+```{r}
+## MAF STD DEV
+dat1<-read.delim('~/tmp_work_while_proj_full/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/04_annotated_credible_sets/cispqtl_one_probe_per_snp/mesa_soma7k_olink3k_cispqtl_significant_one_probe_per_uniprot_annotated_per_snp.txt')
+
+dat1%>%filter(Ancestry_Differentiated_Variant==TRUE)%>%distinct(UniProt, .keep_all = T)%>%
+  summarise(mean(MAF_std_dev)) #0.1895001
+
+dat1%>%distinct(UniProt, .keep_all = T)%>%
+  summarise(mean(MAF_std_dev)) #0.1009797	
+
+hist(dat1$MAF_std_dev)
+```
+
+```{r}
+dat1%>%filter(Entrez.Gene.Name=='PLAUR')%>%select(cs_id_soma, cs_id_olink, starts_with("MAF_", everything()))
+
+dat1%>%filter(Entrez.Gene.Name=='LBP')%>%select(cs_id_soma, cs_id_olink, starts_with("MAF_", everything()))
+
+dat1%>%filter(UniProt=='P05154')%>%select(cs_id_soma, cs_id_olink, starts_with("MAF_", everything()))
+
+dat1%>%filter(UniProt=='Q16769')%>%select(cs_id_soma, cs_id_olink, starts_with("MAF_", everything()))
+
+dat1%>%filter(UniProt=='P58499')%>%select(cs_id_soma, cs_id_olink, starts_with("MAF_", everything()))
+```
+
+
+```{r}
+dat %>% filter(UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE & UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Soma == TRUE)%>%
+  distinct(UniProt)
+
+dat %>% filter(UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE
+               )%>%
+  distinct(UniProt) 
+```
+
+

@@ -1,0 +1,94 @@
+---
+title: "00_mesa_generate_participant_list"
+author: "J Nicholas"
+date: "2024-04-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+
+install.packages("kinship2")
+
+#library(kinship2, lib.loc="/work/appscr/r/jnichol/RtmpXMtyoV/downloaded_packages")
+library(kinship2)
+```
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+#### EXAM 1 ####
+# Read in Soma Data
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/mesa_somascan7k_EXAM1_SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_IDmatched_10302023.txt') #5,737
+
+soma<-soma%>%filter(RowCheck=="PASS")
+
+soma<-soma%>%select('sidno') #5715
+length(unique(soma$sidno)) #5715
+
+
+
+# Read in Olink Data -- updated March 2024 version -- corrected normalization method July 2024
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/olink3k/corrected_march2024/mesa_olink3k_exam1_n2139_mar2024_data_untransformed_formatted_07102024.txt') 
+olink<-olink%>%select('sidno') #2139
+length(unique(olink$sidno)) #2139
+
+
+# Read in covariates
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+covar<-covar%>%select(sidno, dbGaP_Subject_ID) #6,429
+length(unique(covar$sidno)) #6429
+
+# Read in participant IDs with WGS
+wgs<-read.delim('/proj/yunligrp/dbGAP_topmed/longleaf/dbGaP-12526/87084/topmed-dcc/exchange/phs000964_TOPMed_WGS_JHS/Combined_Study_Data/Genotypes/freeze.10b/sample_annotation/freeze.10.draft.sample.mapping.2021dec20.tab')
+wgs<-subset(wgs, STUDY=='MESA')
+
+
+
+# Read in ancestry PCs
+pcs<-read.delim('/proj/yunligrp/dbGAP_topmed/longleaf/dbGaP-12526/88668/topmed-dcc/exchange/phs001368_TOPMed_WGS_CHS_VTE/Combined_Study_Data/Genotypes/freeze.10.encore.resources/freeze.10.pca.txt')
+
+## No direct relatives in this subset of participants. Checked in the MESA pedigree using this script:
+#/proj/raffieldlab/users/jnichol/proteomics/data/mesa/scripts/participants_and_demographics/mesa_determine_relateds_from_pedigree_03262024.Rmd
+
+# Get participants with proteomic measures on both platforms
+prot<-merge(soma, olink, by="sidno") #1935
+
+# Get participants with proteomic measures on both platforms AND covariates 
+prot<-merge(prot, covar, by="sidno") #1935
+
+# Get participants with proteomic measures on both platforms, covariates, AND WGS / NWDIDs
+prot<-merge(prot, wgs, by.x="sidno", by.y="SUBJECT_ID") #1931 rows
+
+# Get participants with proteomic measures on both platforms, covariates, WGS / NWDIDs, AND ancestry PCs available
+prot<-merge(prot, pcs, by.x="SAMPLE_ID", by.y="IID") #1931 rows
+
+# 3 subject ID numbers map to 2 NWDIDs (SAMPLE_ID) in prot_wgs
+
+# Subset duplicate samples
+duplicate_samples<-prot[prot$sidno %in% names(which(table(prot$sidno) > 1)), ] #6 rows, 3 subjects
+
+# Remove duplicate samples from original prot_wgs dataframe
+prot<-prot%>%filter(!sidno%in%duplicate_samples$sidno) # 1925 rows
+
+# Filter duplicate samples down to phase 2 sample only
+duplicate_samples<-duplicate_samples%>%filter(PHASE==2) #3 rows
+
+# Add selected data for the duplicate samples back to original dataframe
+prot<-rbind(prot, duplicate_samples) #n=1928
+
+prot<-prot%>%select(sidno, dbGaP_Subject_ID, SAMPLE_ID, SEX)
+
+prot%>%distinct(sidno)
+prot%>%distinct(SAMPLE_ID)
+
+write.table(prot, 
+              file = paste0(out_dir, "/mesa_soma7k_olink3k_exam1_qtl_participant_list_with_relateds.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

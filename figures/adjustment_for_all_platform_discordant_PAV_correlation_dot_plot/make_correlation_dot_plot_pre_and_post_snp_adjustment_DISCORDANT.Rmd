@@ -1,0 +1,108 @@
+---
+title: "make_correlation_dotplot"
+author: "J Nicholas"
+date: "2024-07-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(ggplot2)
+library(tidyr)
+```
+
+```{r}
+dat <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+dat$Analysis_Indicator<-ifelse(dat$Probe_Pair_Reported_in_Main_Analysis==FALSE, "*", " ")
+dat$PAV_Protein <- paste0(dat$Analysis_Indicator, 
+                          dat$Entrez.Gene.Name, "___", dat$variant_id)
+
+# Reshape data to long format
+dat_long <- dat %>%
+  pivot_longer(
+    cols = c(correlation_pre_adjustment, correlation_post_adjustment),
+    names_to = "correlation_type",
+    values_to = "correlation"
+  )
+
+# Ensure the levels are in the correct order
+dat_long$correlation_type <- factor(dat_long$correlation_type, levels = c("correlation_pre_adjustment", "correlation_post_adjustment"))
+
+# Set the path for saving the PNG file
+png('/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/platform_discordant_adjustment_pre_post_ALL_PAV/correlation_dot_plot_pre_post_adjustment_ALL_PROBES.png', width=1200, height=600)
+
+ggplot(dat_long, aes(x = PAV_Protein, y = correlation, color = correlation_type)) +
+  geom_point(position = position_dodge2(width = 0.3, padding = 0.6), size = 5) +
+  scale_y_continuous(limits = c(-0.5, 1)) +
+  scale_x_discrete(expand = expansion(mult = 0.2)) +
+  labs(x = "Variant ID",
+       y = "Correlation",
+       color = "Value") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    aspect.ratio = 0.5,
+    plot.margin = margin(10, 10, 10, 10),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 14),
+    axis.text.y = element_text(size = 20),
+    axis.title.x = element_text(size = 16),
+    axis.title.y = element_text(size = 16),
+    legend.text = element_text(size = 16),
+    legend.title = element_text(size = 16)    
+  )
+
+
+
+dev.off()  # Close the PNG device
+```
+
+```{r}
+#### REPEAT BUT SHOWING ONLY ONE PROBE PER UNIPROT FOR MAIN ANALYSIS
+dat <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/adjusting_for_pavs/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+dat <- dat%>%filter(Probe_Pair_Reported_in_Main_Analysis==TRUE)
+
+dat$PAV_Protein <- paste0(dat$Entrez.Gene.Name, "___", dat$VariantID)
+
+# Reshape data to long format
+dat_long <- dat %>%
+  pivot_longer(
+    cols = c(correlation_pre_adjustment, correlation_post_adjustment),
+    names_to = "correlation_type",
+    values_to = "correlation"
+  )
+
+# Ensure the levels are in the correct order
+dat_long$correlation_type <- factor(dat_long$correlation_type, levels = c("correlation_pre_adjustment", "correlation_post_adjustment"))
+
+# Set the path for saving the PNG file
+png('/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/platform_discordant_adjustment_pre_post_ALL_PAV/correlation_dot_plot_pre_post_adjustment_ONE_PROBE_PER_UNIPROT.png', width=1200, height=600)
+
+ggplot(dat_long, aes(x = PAV_Protein, y = correlation, color = correlation_type)) +
+  geom_point(position = position_dodge2(width = 0.3, padding = 0.6), size = 5) +
+  scale_y_continuous(limits = c(-0.5, 1)) +
+  scale_x_discrete(expand = expansion(mult = 0.2)) +
+  labs(x = "Variant ID",
+       y = "Correlation",
+       color = "Value") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    aspect.ratio = 0.5,
+    plot.margin = margin(10, 10, 10, 10),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 14),
+    axis.text.y = element_text(size = 20),
+    axis.title.x = element_text(size = 16),
+    axis.title.y = element_text(size = 16),
+    legend.text = element_text(size = 16),
+    legend.title = element_text(size = 16)    
+  )
+
+
+
+dev.off()  # Close the PNG device
+```
+

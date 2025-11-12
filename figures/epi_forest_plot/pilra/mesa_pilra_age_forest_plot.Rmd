@@ -1,0 +1,87 @@
+---
+title: "mesa_pilra_age_forest_plot"
+author: "J Nicholas"
+date: "2024-03-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+
+# Load required libraries
+library(forestplot)
+```
+
+```{r}
+
+# PILRA Age association data -- May 18 2024
+protein_data <- data.frame(
+  Protein = c("SomaScan Pre-PAV Adjustment", "SomaScan Post-PAV Adjustment", "Olink Pre-PAV Adjustment", "Olink Post-PAV Adjustment"),
+  Analysis = c("Pre", "Post", "Pre", "Post"),
+  Beta = c(0.787, 2.62, 1.77, 2.72),  # Add beta coefficients
+  SE = c(0.201, 0.392, 0.195, 0.214),  # Add standard errors 
+  p_value = c("9.41E-05", "2.87E-11", "2.90E-19", "3.80E-30")  # Add p-values
+)
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/epi_forest_plots/pilra/mesa_soma7k_olink3k_pilra_age_11122024.pdf", width = 8, height = 6)  
+
+
+# Define your protein data
+protein_data <- data.frame(
+  group = c("SomaScan", "SomaScan", "Olink", "Olink"),
+  Protein = c("SomaScan Pre-PAV Adjustment", "SomaScan Post-PAV Adjustment",
+              "Olink Pre-PAV Adjustment", "Olink Post-PAV Adjustment"),
+  Beta = c(1.2, 2.5, 1.8, 3.1),
+  SE = c(0.3, 0.5, 0.4, 0.6)
+)
+
+# Prepare the confidence intervals
+protein_data <- protein_data %>%
+  mutate(
+    lower = Beta - 1.96 * SE,
+    upper = Beta + 1.96 * SE
+  )
+
+# Create the forest plot with alternating colors for each row, increased line width, and font sizes
+forestplot(
+  labeltext = protein_data$Protein,
+  mean = protein_data$Beta,
+  lower = protein_data$lower,
+  upper = protein_data$upper,
+  xlab = "Beta Coefficient",
+  boxsize = 0.3,
+  line.margin = 0.1,
+  clip = c(0, 5),  # Widen clip range to remove arrow on the last line
+  txt_gp = fpTxtGp(
+    label = gpar(fontsize = 12),  # Increase label font size
+    ticks = gpar(fontsize = 22),  # Increase tick label font size
+    xlab = gpar(fontsize = 18)    # Increase x-axis label font size
+  )
+) |>
+  fp_set_style(
+    box = list(
+      gpar(fill = "salmon", col = "#555555"), 
+      gpar(fill = "salmon", col = "#555555"),
+      gpar(fill = "lightblue", col = "#555555"),
+      gpar(fill = "lightblue", col = "#555555")
+    ),
+    line = list(
+      gpar(col = "salmon", lwd = 2),   # Increase line width for salmon lines
+      gpar(col = "salmon", lwd = 2),  # Increase line width for blue lines
+      gpar(col = "lightblue", lwd = 2),
+      gpar(col = "lightblue", lwd = 2)
+    ),
+    default = gpar(vertices = TRUE)
+  )
+
+dev.off()
+
+```
+
+
+
+
+
+

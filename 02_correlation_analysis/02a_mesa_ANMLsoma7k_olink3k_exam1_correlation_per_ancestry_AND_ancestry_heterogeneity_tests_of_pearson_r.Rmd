@@ -1,0 +1,233 @@
+---
+title: "inter_platform_correlation_and_heterogeneity_by_ancestry"
+author: "J Nicholas"
+date: "2024-08-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(tidyr)
+library(stringr)
+library(broom)
+```
+
+GOAL = find proteins with significantly different inter-platform correlation estimates between each of the 4 ancestry groups represented in MESA 
+
+You can apply Cochran's Q on Pearson correlations but you will need to transform them first (simple transformation using the formula
+0.5*(log(1+r)-log(1-r)), called Fisher’s r-to-z transformation) and find the variance of the transformed z scores (also very simple, 1/(n-3)). Then you can apply Cochran's Q. 
+Check out this paper: https://core.ecu.edu/wuenschk/W&W/Weaver&Wuensch_2013.pdf, most relevant part is section "2. An example using correlation coefficients " starting on page 23 under the section of "Methods for k independent parameters". 
+
+```{r}
+#### READ IN PEARSONS CORRELATION ESTIMTES (CALCULATED ACROSS ALL ANCESTRIES) -- only relevant for merging with final results in last step of this script
+corr_all_anml<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt')
+
+corr_all_non_anml<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_nonAMNLsoma7k_olink3k_pearson_correlation_by_probe_id.txt')
+
+
+# Soma 7k data for participants overlapping Olink 3k -- normalized with SomaScan flagged samples removed
+soma1 <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_somascan7k_exam1_INVN_AMNL_hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_with_IDs_n1930_03212024.txt')
+
+
+# Olink 3k data for participants overlapping Soma1.3k -- normalized with SomaScan flagged samples removed
+olink1 <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_olink3k_exam1_INVN.txt')
+
+# Ancestry cluster assignments
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_WGS_assigned_ancestry.txt') 
+```
+
+
+```{r}
+#### CALCULATE PEARSONS CORRELATION PER ANCESTRY
+soma1$Barcode2d<-NULL
+soma1$PlateId<-NULL
+
+soma1<-soma1%>%filter(sidno%in%ancestry$sidno)
+olink1<-olink1%>%filter(sidno%in%ancestry$sidno)
+
+olink1$TOM_ID<-NULL
+olink1$PlateID<-NULL
+olink1$Empirical_batch<-NULL
+olink1$Exam.Yr<-NULL
+olink1$NWDID<-NULL
+```
+
+
+```{r}
+# Read in SomaScan spec sheet
+library("readxl")
+soma_key<-read_xlsx('/proj/raffieldlab/projects/MESA/SomaScan/UCSF-Ganz-MESA  - Clinical and SomaScan Data-selected/SomaScan_v4.1_7K_Annotated Content.XLSX', skip=8)
+
+library(stringr)
+
+# Formatting seqids in key so that it matches what's in data column names
+soma_key<-soma_key %>% mutate_at('SeqId', str_replace,'-', '.') #replace '-' with '.'
+
+soma_key$SeqId<-gsub('.*^', 'seq.', soma_key$SeqId) #add 'seq' string to beginning of ID
+
+## CONVERT OLINK IDS TO UNIPROT IDS ##
+
+# Read in Olink spec sheet
+olink_key<-read.delim('/proj/raffieldlab/projects/MESA/new_omics/Exchange_Olink_Proteomics/MESAOlink3k_proteinKeys_03292023.csv', sep=",")
+
+# Generating list of overlapping UNIPROT IDs 
+overlap<-merge(soma_key, olink_key, by.x="UniProt ID", by.y="UniProt") 
+```
+
+```{r}
+# Reshape soma1 and olink1 to long format
+soma1_long <- pivot_longer(soma1, cols = -sidno, names_to = "seqID", values_to = "ProteinMeasure")
+olink1_long <- pivot_longer(olink1, cols = -sidno, names_to = "OlinkID", values_to = "ProteinMeasure")
+
+colnames(overlap)[colnames(overlap) == 'UniProt ID'] <- 'UniProt'
+
+soma_overlap<-merge(soma1_long, overlap, by.x = "seqID", by.y = "SeqId")
+olink_overlap<-merge(olink1_long, overlap, by.x = "OlinkID", by.y = "OlinkID")
+
+soma_overlap<-soma_overlap%>%select(sidno, seqID, OlinkID, UniProt, `Target Name`, `Target Full Name`, ProteinMeasure)
+olink_overlap<-olink_overlap%>%select(sidno, SeqId, OlinkID, UniProt, ProteinMeasure)
+
+colnames(soma_overlap)[colnames(soma_overlap) == 'seqID'] <- 'SeqId'
+
+dat<-full_join(soma_overlap, olink_overlap, by=c("sidno", "SeqId", "OlinkID", "UniProt"), suffix=c("_soma", "_olink"))
+
+# Add ancestry information to the data
+dat <- full_join(dat, ancestry, by = "sidno")
+```
+
+```{r}
+dat <- dat %>%
+  group_by(UniProt) %>%
+  mutate(pair_number = dense_rank(paste(SeqId, OlinkID)))%>%
+  ungroup()
+
+result <- dat %>%
+  group_by(UniProt, Ancestry, pair_number) %>%
+  mutate(correlation = cor(ProteinMeasure_soma, ProteinMeasure_olink))%>%
+  distinct(SeqId, OlinkID, .keep_all = T)%>%
+  select(Ancestry, SeqId, OlinkID, UniProt, `Target Name`, `Target Full Name`, pair_number, correlation)%>%
+  ungroup()
+
+result_transposed <- result %>%
+  pivot_wider(names_from = Ancestry, values_from = correlation)
+
+colnames(result_transposed)[colnames(result_transposed) == 'EUR'] <- 'r_EUR'
+colnames(result_transposed)[colnames(result_transposed) == 'AFR'] <- 'r_AFR'
+colnames(result_transposed)[colnames(result_transposed) == 'AMR'] <- 'r_AMR'
+colnames(result_transposed)[colnames(result_transposed) == 'EAS'] <- 'r_EAS'
+
+result_transposed<-result_transposed%>%select(UniProt, everything())
+
+# Extract median, mean, 25th, and 75th percentiles for each Ancestry group
+summary_df <- result %>%
+  group_by(Ancestry) %>%
+  summarize(
+    Median = round(median(correlation), 2),
+    Mean = round(mean(correlation), 2),
+    `25th Percentile` = round(quantile(correlation, probs = 0.25), 2),
+    `75th Percentile` = round(quantile(correlation, probs = 0.75), 2),
+    Min = round(min(correlation), 2),
+    Max = round(max(correlation), 2)
+  )
+
+# View Summary Results
+summary_df
+
+# Write Summary Results Out
+write.table(result_transposed, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_ancestry_by_probe_id_n1886_03202024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+r_by_pop<-result_transposed
+```
+
+
+
+```{r}
+#### Cochran's Q test on per-ancestry Pearson's Correlation Coefficients
+
+# 1. Calculate Z scores from Pearson's correlation coefficients for each population using the Fisher's R-to-Z transformation
+r_by_pop$Z_EAS <- 0.5 * (log(1 + r_by_pop$r_EAS) - log(1 - r_by_pop$r_EAS))
+r_by_pop$Z_EUR <- 0.5 * (log(1 + r_by_pop$r_EUR) - log(1 - r_by_pop$r_EUR))
+r_by_pop$Z_AFR <- 0.5 * (log(1 + r_by_pop$r_AFR) - log(1 - r_by_pop$r_AFR))
+r_by_pop$Z_AMR <- 0.5 * (log(1 + r_by_pop$r_AMR) - log(1 - r_by_pop$r_AMR))
+
+# 2. Find N in each ancestry cluster and use this to calculate the variance 
+# Find counts
+ancestry_counts<-ancestry%>%group_by(Ancestry)%>%
+  summarize(n_distinct(sidno))
+
+# Add counts
+r_by_pop$N_AFR<-439
+r_by_pop$N_AMR<-231
+r_by_pop$N_EAS<-277
+r_by_pop$N_EUR<-939
+
+# Variance calculation for each population
+r_by_pop$Var_EAS <- 1 / (r_by_pop$N_EAS - 3)
+r_by_pop$Var_EUR <- 1 / (r_by_pop$N_EUR - 3)
+r_by_pop$Var_AFR <- 1 / (r_by_pop$N_AFR - 3)
+r_by_pop$Var_AMR <- 1 / (r_by_pop$N_AMR - 3)
+
+rho_by_pop$Weighted_Avg<-((r_by_pop$Z_EAS*(1/r_by_pop$Var_EAS))+
+                            (r_by_pop$Z_EUR*(1/r_by_pop$Var_EUR))+
+                            (r_by_pop$Z_AMR*(1/r_by_pop$Var_AMR))+
+                            (r_by_pop$Z_AFR*(1/r_by_pop$Var_AFR)))/((1/r_by_pop$Var_EAS)+(1/r_by_pop$Var_EUR)+
+                                                                         (1/r_by_pop$Var_AFR)+(1/r_by_pop$Var_AMR))
+
+r_by_pop$Q<-((1/rho_by_pop$Var_EAS)*(rho_by_pop$Z_EAS-rho_by_pop$Weighted_Avg)^2)+
+  ((1/r_by_pop$Var_EUR)*(r_by_pop$Z_EUR-r_by_pop$Weighted_Avg)^2)+
+  ((1/r_by_pop$Var_AFR)*(r_by_pop$Z_AFR-r_by_pop$Weighted_Avg)^2)+
+  ((1/r_by_pop$Var_AMR)*(r_by_pop$Z_AMR-r_by_pop$Weighted_Avg)^2)
+
+
+r_by_pop$p_value <- pchisq(r_by_pop$Q, df = 3, lower.tail = FALSE)
+
+# Slim down dataframe
+r_by_pop<-r_by_pop%>%select(UniProt:OlinkID, 
+                                r_EAS:r_AMR, N_AFR:N_EUR, 
+                                Q, p_value)
+```
+```{r}
+### JOIN ALL CORRELATION RESULTS TOGETHER
+
+colnames(corr_all_anml)[colnames(corr_all_anml) == 'correlation'] <- 'r_all_SMP'
+colnames(corr_all_non_anml)[colnames(corr_all_non_anml) == 'correlation'] <- 'r_all_nonSMP'
+
+corr_all_non_anml$pair_rank<-NULL
+
+# Join correlation coefficient data for all participants 
+full_dat<-left_join(corr_all_anml, corr_all_non_anml)
+
+# Join correlation coefficient data for all participants with data per ancestry
+full_dat<-left_join(full_dat, r_by_pop)
+```
+```{r}
+### Make indicator columns
+full_dat<-full_dat%>%mutate(Cross_Ancestry_Heterogeneity_p0.05=ifelse(p_value<0.05, 'Y', 'N'))
+full_dat<-full_dat%>%mutate(Cross_Ancestry_Heterogeneity_pBonferroni=ifelse(p_value<0.05/2708, 'Y', 'N'))
+
+full_dat<-full_dat%>%select(UniProt, Target.Name, Target.Full.Name, SeqId, OlinkID, pair_rank, 
+                  Cross_Ancestry_Heterogeneity_p0.05, Cross_Ancestry_Heterogeneity_pBonferroni, 
+                  everything())
+```
+
+
+```{r}
+write.table(full_dat, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/interplatform_heterogeneity_by_ancestry/mesa_soma7k_olink3k_correlation_and_heterogeneity_by_ancestry_08232024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

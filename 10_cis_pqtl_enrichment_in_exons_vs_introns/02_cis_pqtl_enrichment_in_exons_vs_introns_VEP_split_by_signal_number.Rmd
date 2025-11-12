@@ -1,0 +1,286 @@
+---
+title: "cis_pqtl_enrichment_in_exons_vs_introns"
+output: html_document
+date: "2025-07-07"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+```
+
+```{r}
+library(tidyr)
+library(data.table)
+library(ggplot2)
+
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/exon_vs_localization_of_cispQTL"
+
+# Load input files
+dat_full <- read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+dat_full<-dat_full%>%
+  separate(cs_id_soma, into = c("cs_base_ss", "signal_no_ss"), sep = "_", remove = FALSE)%>%
+  separate(cs_id_olink, into = c("cs_base_ol", "signal_no_ol"), sep = "_", remove = FALSE)
+
+wgsa <- fread('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/02_wgsa_lookups/mesa_cispqtl_allprobes_wgsa095_output.annotated.snp.gz')
+
+# Prepare dat_full
+dat_full <- dat_full %>%
+  dplyr::select(CHR_POS, Entrez.Gene.Name, lead_soma, lead_olink, signal_no_ss, signal_no_ol) %>%
+  mutate(CHR_POS = str_replace(CHR_POS, "^chr(\\d+):(\\d+)$", "\\1_\\2"))
+
+# Prepare wgsa and split gene/consequence annotations
+wgsa_long <- wgsa %>%
+  dplyr::select(`#chr`, pos, id, VEP_ensembl_Consequence, VEP_ensembl_Gene_Name) %>%
+  mutate(CHR_POS = paste0(`#chr`, "_", pos)) %>%
+  dplyr::select(CHR_POS, id, VEP_ensembl_Consequence, VEP_ensembl_Gene_Name) %>%
+  separate_rows(VEP_ensembl_Consequence, VEP_ensembl_Gene_Name, sep = "\\|") %>%
+  filter(VEP_ensembl_Gene_Name != "")  # Optional: remove empty gene names
+
+# Join annotated long-format WGSA to dat_full
+dat <- full_join(dat_full, wgsa_long, by = "CHR_POS")
+
+dat<-dat%>%
+  group_by(CHR_POS)%>%
+  arrange(desc(Entrez.Gene.Name == VEP_ensembl_Gene_Name)) %>%
+  slice_head(n = 1) %>%
+  ungroup()
+
+dat <- dat %>%
+  mutate(
+    gene_match = Entrez.Gene.Name == VEP_ensembl_Gene_Name,
+    simple_consequence = case_when(
+      str_detect(VEP_ensembl_Consequence, "missense|synonymous|stop|start|frameshift|exon|splice|protein_altering_variant|coding_sequence_variant|incomplete_terminal_codon_variant|stop_retained_variant") & gene_match ~ "exonic_prot_encoding_gene",
+      str_detect(VEP_ensembl_Consequence, "missense|synonymous|stop|start|frameshift|exon|splice") & !gene_match ~ "exonic_other_gene",
+      str_detect(VEP_ensembl_Consequence, "intron") & gene_match ~ "intronic_prot_encoding_gene",
+      str_detect(VEP_ensembl_Consequence, "intron") & !gene_match ~ "intronic_other_gene",
+      str_detect(VEP_ensembl_Consequence, "UTR") ~ "UTR",
+      str_detect(VEP_ensembl_Consequence, "intergenic") ~ "intergenic",
+      str_detect(VEP_ensembl_Consequence, "upstream|downstream") ~ "regulatory",
+      str_detect(VEP_ensembl_Consequence, "non_coding_transcript") ~ "noncoding",
+      VEP_ensembl_Consequence == "." ~ "unknown",
+      TRUE ~ "other"
+    )
+  ) 
+
+
+all_ss_leads<-dat_full%>%filter(lead_soma==TRUE)
+all_ol_leads<-dat_full%>%filter(lead_olink==TRUE)
+
+ss_leads<-dat%>%filter(lead_soma==TRUE)
+ol_leads<-dat%>%filter(lead_olink==TRUE)
+
+ss_leads_not_mapped <- all_ss_leads %>% filter(!CHR_POS %in% ss_leads$CHR_POS)
+ol_leads_not_mapped <- all_ol_leads %>% filter(!CHR_POS %in% ol_leads$CHR_POS)
+
+
+ss_annotation_by_signal <- ss_leads %>%
+  filter(!is.na(signal_no_ss)) %>%
+  group_by(signal_no_ss, simple_consequence) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  arrange(signal_no_ss, desc(Count))
+
+ol_annotation_by_signal <- ol_leads %>%
+  filter(!is.na(signal_no_ol)) %>%
+  group_by(signal_no_ol, simple_consequence) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  arrange(signal_no_ol, desc(Count))
+```
+```{r}
+# Create output directory
+output_dir_soma <- paste0(output_dir, "/ss_annotation_plots")
+dir.create(output_dir_soma, showWarnings = FALSE)
+
+# Desired top-to-bottom order (reverse for coord_flip)
+custom_order <- rev(c(
+  "intronic_prot_encoding_gene",
+  "regulatory",
+  "exonic_prot_encoding_gene",
+  "intronic_other_gene",
+  "exonic_other_gene",
+  "intergenic",
+  "UTR",
+  "other",
+  "unknown"
+))
+
+# Loop through each unique signal
+unique_signals <- unique(ss_annotation_by_signal$signal_no_ss)
+
+for (sig in unique_signals) {
+  ss_plot_data <- ss_annotation_by_signal %>%
+    filter(signal_no_ss == sig) %>%
+    mutate(
+      Region_Class = factor(simple_consequence, levels = custom_order)
+    )
+  
+  p <- ggplot(ss_plot_data, aes(x = Region_Class, y = Count)) +
+    geom_bar(stat = "identity", fill = "salmon") +
+    coord_flip() +
+    scale_y_continuous(limits = c(0, 600), breaks = seq(0, 600, by = 100)) +
+    labs(
+      title = paste("Soma Variant Annotation - Signal", sig),
+      x = "Region Class",
+      y = "Count"
+    ) +
+    theme_minimal(base_size = 14)
+  
+  print(p)
+  
+  ggsave(
+    filename = file.path(output_dir_soma, paste0("ss_annotation_signal_", sig, ".pdf")),
+    plot = p,
+    width = 8, height = 5
+  )
+}
+```
+
+```{r}
+library(ggplot2)
+library(dplyr)
+
+# Create output directory
+output_dir_soma <- file.path(output_dir, "ss_annotation_plots_proportions")
+dir.create(output_dir_soma, showWarnings = FALSE)
+
+custom_order <- rev(c(
+  "intronic_prot_encoding_gene",
+  "regulatory",
+  "exonic_prot_encoding_gene",
+  "intronic_other_gene",
+  "exonic_other_gene",
+  "intergenic",
+  "UTR",
+  "other",
+  "unknown"
+))
+
+unique_signals <- unique(ss_annotation_by_signal$signal_no_ss)
+
+for (sig in unique_signals) {
+  ss_plot_data <- ss_annotation_by_signal %>%
+    filter(signal_no_ss == sig) %>%
+    mutate(
+      Proportion = Count / sum(Count),
+      Region_Class = factor(simple_consequence, levels = custom_order)
+    )
+  
+  p <- ggplot(ss_plot_data, aes(x = Region_Class, y = Proportion)) +
+    geom_bar(stat = "identity", fill = "salmon") +
+    coord_flip() +
+    scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) +
+    labs(
+      title = paste("Soma Variant Annotation (Proportion) - Signal", sig),
+      x = "Region Class",
+      y = "Proportion"
+    ) +
+    theme_minimal(base_size = 14)
+  
+  ggsave(
+    filename = file.path(output_dir_soma, paste0("ss_annotation_signal_", sig, "_proportion.pdf")),
+    plot = p,
+    width = 8, height = 5
+  )
+}
+```
+
+
+```{r}
+# Output folder
+output_dir_olink <- paste0(output_dir, "/olink_annotation_plots")
+dir.create(output_dir_olink, showWarnings = FALSE)
+
+# Desired top-to-bottom order (reversed for coord_flip)
+custom_order <- rev(c(
+  "intronic_prot_encoding_gene",
+  "regulatory",
+  "exonic_prot_encoding_gene",
+  "intronic_other_gene",
+  "exonic_other_gene",
+  "intergenic",
+  "UTR",
+  "other",
+  "unknown"
+))
+
+# Loop through each signal and save one PDF per plot
+unique_signals <- unique(ol_annotation_by_signal$signal_no_ol)
+
+for (sig in unique_signals) {
+  ol_plot_data <- ol_annotation_by_signal %>%
+    filter(signal_no_ol == sig) %>%
+    mutate(
+      Region_Class = factor(simple_consequence, levels = custom_order)
+    )
+  
+  # Open PDF device
+  pdf(file = file.path(output_dir_olink, paste0("olink_annotation_signal_", sig, ".pdf")),
+      width = 8, height = 5)
+  
+  # Create and print the plot
+  p <- ggplot(ol_plot_data, aes(x = Region_Class, y = Count)) +
+    geom_bar(stat = "identity", fill = "lightblue") +
+    coord_flip() +
+    scale_y_continuous(limits = c(0, 600), breaks = seq(0, 600, by = 100)) +
+    labs(
+      title = paste("Olink Lead Variant Annotation - Signal", sig),
+      x = "Region Class",
+      y = "Count"
+    ) +
+    theme_minimal(base_size = 14)
+  
+  print(p)
+  dev.off()
+}
+```
+
+```{r}
+# Create output directory
+output_dir_olink <- file.path(output_dir, "olink_annotation_plots_proportions")
+dir.create(output_dir_olink, showWarnings = FALSE)
+
+custom_order <- rev(c(
+  "intronic_prot_encoding_gene",
+  "regulatory",
+  "exonic_prot_encoding_gene",
+  "intronic_other_gene",
+  "exonic_other_gene",
+  "intergenic",
+  "UTR",
+  "other",
+  "unknown"
+))
+
+unique_signals <- unique(ol_annotation_by_signal$signal_no_ol)
+
+for (sig in unique_signals) {
+  ol_plot_data <- ol_annotation_by_signal %>%
+    filter(signal_no_ol == sig) %>%
+    mutate(
+      Proportion = Count / sum(Count),
+      Region_Class = factor(simple_consequence, levels = custom_order)
+    )
+  
+  pdf(file = file.path(output_dir_olink, paste0("olink_annotation_signal_", sig, "_proportion.pdf")),
+      width = 8, height = 5)
+  
+  p <- ggplot(ol_plot_data, aes(x = Region_Class, y = Proportion)) +
+    geom_bar(stat = "identity", fill = "lightblue") +
+    coord_flip() +
+    scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) +
+    labs(
+      title = paste("Olink Lead Variant Annotation (Proportion) - Signal", sig),
+      x = "Region Class",
+      y = "Proportion"
+    ) +
+    theme_minimal(base_size = 14)
+  
+  print(p)
+  dev.off()
+}
+
+```
+

@@ -1,0 +1,97 @@
+---
+title: "make_lod_summary_file_per_probe_all_probes"
+author: "J Nicholas"
+date: "2024-11-01"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+### Read in protein list
+proteins<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+
+
+### Read in Global LOD measures -- company reported -- SOMA
+lod_soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/FIXED_VALUES_SEPT_2024/mesa_soma7k_company_reported_lod_results_summary.txt')
+
+lod_olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/FIXED_VALUES_SEPT_2024/mesa_olink3k_hand_calculated_lod_results_summary.txt')
+
+lod_soma <- lod_soma %>%
+  rename_with(~ paste0(., "_soma"), Total_Measures:LOD)
+
+lod_olink <- lod_olink %>%
+  rename_with(~ paste0(., "_olink"), Total_Measures:LOD)
+
+proteins<-left_join(proteins, lod_soma, by=c(SeqId_Soma="SeqID"))
+proteins<-left_join(proteins, lod_olink, by=c("OlinkID"))
+
+write.table(proteins, 
+             '/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/FIXED_VALUES_SEPT_2024/mesa_soma7k_olink3k_all_probes_LOD_analysis_summary.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+```{r}
+# Read in correlation results
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id_n1930_03202024.txt') # date says march 20 but was actually updated with fixed olink data August 5
+
+probes_to_keep<-corr%>%filter(pair_rank==1)
+
+
+lod_olink<-lod_olink%>%filter(OlinkID %in% probes_to_keep$OlinkID)
+
+lod_soma<-lod_soma%>%filter(SeqID %in% probes_to_keep$SeqId)
+
+# Open a PDF device to save the plot
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/lod/mesa_olink3k_LOD_values.pdf", height = 6, width = 8)
+
+# Adjust plot margins to prevent y-axis label cutoff (increase left margin)
+par(mar = c(5, 6, 4, 2))  # Increase the left margin (second value)
+
+# Create the histogram with customization
+hist(lod_olink$LOD_olink,
+     main = "",  # Remove the title
+     xlab = "LOD",  # Modify x-axis label
+     ylab = "Frequency",  # Add y-axis label
+     col = "lightblue",  # Optional: Color of the bars
+     cex.axis = 1.5,  # Increase axis label font size
+     cex.lab = 1.5,   # Increase x and y-axis label font size
+     cex.main = 1.5,  # Increase title font size (even though title is removed)
+     cex.sub = 1.5  # Manually set y-axis limits (adjust this as needed)
+)
+
+# Close the PDF device
+dev.off()
+
+```
+```{r}
+# Open a PDF device to save the plot
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/lod/mesa_soma73k_LOD_values.pdf", height = 6, width = 8)
+
+# Adjust plot margins to prevent y-axis label cutoff (increase left margin)
+par(mar = c(5, 6, 4, 2))  # Increase the left margin (second value)
+
+# Create the histogram with customization
+hist(lod_soma$LOD_soma,
+     main = "",  # Remove the title
+     xlab = "LOD",  # Modify x-axis label
+     ylab = "Frequency",  # Add y-axis label
+     col = "salmon",  # Optional: Color of the bars
+     cex.axis = 1.5,  # Increase axis label font size
+     cex.lab = 1.5,   # Increase x and y-axis label font size
+     cex.main = 1.5,  # Increase title font size (even though title is removed)
+     cex.sub = 1.5  # Manually set y-axis limits (adjust this as needed)
+)
+
+# Close the PDF device
+dev.off()
+
+```
+

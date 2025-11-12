@@ -1,0 +1,157 @@
+---
+title: "mesa_protein_correlation"
+author: "J Nicholas"
+date: "2024-03-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+# Soma 7k data for participants overlapping Olink 3k -- normalized with SomaScan flagged samples removed
+soma1 <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_somascan7k_exam1_INVN_AMNL_hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_with_IDs.txt')
+```
+
+```{r}
+soma1$Barcode2d<-NULL
+soma1$PlateId<-NULL
+
+# Olink 3k data for participants overlapping Soma7k -- normalized with SomaScan flagged samples removed
+olink1 <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_olink3k_exam1_INVN.txt')
+
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates.txt')
+
+olink1$TOM_ID<-NULL
+olink1$PlateID<-NULL
+olink1$Empirical_batch<-NULL
+olink1$Exam.Yr<-NULL
+olink1$NWDID<-NULL
+
+soma1<-soma1%>%filter(sidno%in%participants$sidno) 
+olink1<-olink1%>%filter(sidno%in%participants$sidno) 
+
+# Arrange so IDs from the two dataframes are in the same order -- this step is important!!
+soma1<-soma1%>%arrange(sidno)
+olink1<-olink1%>%arrange(sidno)
+```
+```{r}
+# Read in SomaScan spec sheet
+library("readxl")
+soma_key<-read_xlsx('/proj/raffieldlab/projects/MESA/SomaScan/UCSF-Ganz-MESA  - Clinical and SomaScan Data-selected/SomaScan_v4.1_7K_Annotated Content.XLSX', skip=8)
+
+library(stringr)
+
+# Formatting seqids in key so that it matches what's in data column names
+soma_key<-soma_key %>% mutate_at('SeqId', str_replace,'-', '.') #replace '-' with '.'
+
+soma_key$SeqId<-gsub('.*^', 'seq.', soma_key$SeqId) #add 'seq' string to beginning of ID
+
+## CONVERT OLINK IDS TO UNIPROT IDS ##
+
+# Read in Olink spec sheet
+olink_key<-read.delim('/proj/raffieldlab/projects/MESA/new_omics/Exchange_Olink_Proteomics/MESAOlink3k_proteinKeys_03292023.csv', sep=",")
+
+# Generating list of overlapping UNIPROT IDs 
+overlap<-merge(soma_key, olink_key, by.x="UniProt ID", by.y="UniProt") 
+length(unique(overlap$`UniProt ID`)) 
+```
+
+
+
+```{r}
+library(tidyr)
+
+# Reshape soma1 and olink1 to long format
+soma1_long <- pivot_longer(soma1, cols = -sidno, names_to = "seqID", values_to = "ProteinMeasure")
+olink1_long <- pivot_longer(olink1, cols = -sidno, names_to = "OlinkID", values_to = "ProteinMeasure")
+
+colnames(overlap)[colnames(overlap) == 'UniProt ID'] <- 'UniProt'
+
+soma_overlap<-merge(soma1_long, overlap, by.x = "seqID", by.y = "SeqId")
+olink_overlap<-merge(olink1_long, overlap, by.x = "OlinkID", by.y = "OlinkID")
+
+soma_overlap<-soma_overlap%>%select(sidno, seqID, OlinkID, UniProt, `Target Name`, `Target Full Name`, ProteinMeasure)
+olink_overlap<-olink_overlap%>%select(sidno, SeqId, OlinkID, UniProt, ProteinMeasure)
+
+colnames(soma_overlap)[colnames(soma_overlap) == 'seqID'] <- 'SeqId'
+
+dat<-full_join(soma_overlap, olink_overlap, by=c("sidno", "SeqId", "OlinkID", "UniProt"), suffix=c("_soma", "_olink"))
+
+# Make column to indicate unique pairs of probes within each UniProt ID group
+dat <- dat %>%
+  group_by(UniProt) %>%
+  mutate(pair_number = dense_rank(paste(SeqId, OlinkID)))%>%
+  ungroup()
+
+# Generate correlation coefficients
+result <- dat %>%
+  group_by(UniProt, pair_number) %>%
+  mutate(correlation = cor(ProteinMeasure_soma, ProteinMeasure_olink))%>%
+  distinct(SeqId, OlinkID, .keep_all = T)%>%
+  ungroup()
+
+# Make column ranking probes within each UniProt ID ranking  
+result <- result %>%
+  group_by(UniProt) %>%
+  mutate(pair_rank = dense_rank(desc(correlation))) %>%
+  ungroup()%>%
+  select(SeqId, OlinkID, UniProt, `Target Name`, `Target Full Name`, pair_rank, correlation)
+
+# Extract median, mean, 25th, and 75th percentiles
+median_corr <- round(median(result$correlation), 2)
+mean_corr <- round(mean(result$correlation), 2)
+percentile_25 <- round(quantile(result$correlation, probs = 0.25), 2)
+percentile_75 <- round(quantile(result$correlation, probs = 0.75), 2)
+min_corr <- round(min(result$correlation), 2)
+max_corr <- round(max(result$correlation), 2)
+
+# Create dataframe
+summary_df <- data.frame(
+  statistic = c("Median", "Mean", "25th Percentile", "75th Percentile", "Min", "Max"),
+  value = c(median_corr, mean_corr, percentile_25, percentile_75, min_corr, max_corr)
+)
+```
+
+
+```{r}
+write.table(result, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id_n1930_03202024.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+#### GENERATE SUMMARY STATS FOR RESULTS FILTERED TO ONE PROBE PER UNIPROT ID ###
+result_one_probe<-result%>%filter(pair_rank==1)
+
+# Extract median, mean, 25th, and 75th percentiles
+median_corr_1 <- round(median(result_one_probe$correlation), 2)
+mean_corr_1 <- round(mean(result_one_probe$correlation), 2)
+percentile_25_1 <- round(quantile(result_one_probe$correlation, probs = 0.25), 2)
+percentile_75_1 <- round(quantile(result_one_probe$correlation, probs = 0.75), 2)
+min_corr_1 <- round(min(result_one_probe$correlation), 2)
+max_corr_1 <- round(max(result_one_probe$correlation), 2)
+
+# Create dataframe
+summary_df_1 <- data.frame(
+  statistic = c("Median", "Mean", "25th Percentile", "75th Percentile", "Min", "Max"),
+  value = c(median_corr_1, mean_corr_1, percentile_25_1, percentile_75_1, min_corr_1, max_corr_1)
+)
+
+write.table(result_one_probe, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_ANML_pearson_correlation_by_probe_id_ONE_PROBE_PER_UNIPROT.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

@@ -1,0 +1,386 @@
+---
+title: "make_stacked_lz_plots"
+output: html_document
+date: "2025-08-22"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+
+
+```{r}
+summary_df<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/summary_tables/mesa_olink3k_non_PAV_signals_for_locus_zooms_LD_CS_REMOVED.txt')
+```
+```{r}
+leads1<-summary_df%>%
+  mutate(lead_snp_dup=lead_snp)%>%
+  separate(lead_snp_dup, into = c("chr", "pos_primary_lead", "ref", "alt"), sep = "_") %>%
+  mutate(pos_primary_lead = as.integer(pos_primary_lead))%>%
+  dplyr::select(lead_snp, phenotype, gene, chr, pos_primary_lead)%>%
+  rename(variant_id=lead_snp)%>%
+  distinct(variant_id, .keep_all = T)
+
+# doing a lot of unnecessary things here bc my coding is inefficient but what you need is pos of primary lead to create the limits for ld matrix
+leads2<-summary_df%>%
+  separate(lead_snp, into = c("chr", "pos_primary_lead", "ref", "alt"), sep = "_") %>%
+  mutate(lead_snp2_dup=snp2)%>%
+  separate(lead_snp2_dup, into = c("chr", "pos_secondary_lead", "ref", "alt"), sep = "_") %>%
+  mutate(pos_primary_lead = as.integer(pos_primary_lead))%>%
+  dplyr::select(snp2, phenotype, gene, chr, pos_primary_lead)%>%
+  rename(variant_id=snp2)
+
+leads1
+leads2
+```
+```{r}
+summary_df
+```
+
+```{r}
+# Pull variant IDs from summary_df for locus zoom plots
+leads1_for_LD_matrices<-leads1%>%
+  mutate(lower_limit = pos_primary_lead - 1000000)%>%
+  mutate(upper_limit = pos_primary_lead + 1000000)%>%
+  dplyr::select(variant_id, chr, lower_limit, upper_limit)
+
+leads2_for_LD_matrices<-leads2%>%
+  mutate(lower_limit = pos_primary_lead - 1000000)%>%
+  mutate(upper_limit = pos_primary_lead + 1000000)%>%
+  dplyr::select(variant_id, chr, lower_limit, upper_limit)
+
+snps_for_LD_matrices<-rbind(leads1_for_LD_matrices, leads2_for_LD_matrices)
+
+write.table(snps_for_LD_matrices, 
+              file = paste0("/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/traits_and_covariate_files/olink_discordant_PAVs_and_secondary_snps_for_LD_matrices_AUG2025.txt"), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+# Fast filter of NO-ADJ by SeqID prefix (no overwrite of originals)
+library(data.table)
+
+key_path   <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/traits_and_covariate_files/mesa_olink_PAV_adjustment_trait_PAV_key.txt"
+unadj_path <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.txt"
+out_path   <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.filtered_by_OlinkID_DISCORDANT_prefix.txt"
+
+# Safety
+if (file.exists(out_path)) stop("Refusing to overwrite existing file: ", out_path)
+if (normalizePath(unadj_path) == normalizePath(out_path)) stop("Output equals input; refusing to overwrite.")
+
+# Load OlinkID values
+seqids <- fread(key_path, sep = "\t", header = TRUE, select = "OlinkID", colClasses = "character")$OlinkID
+seqids <- unique(na.omit(seqids))
+if (!length(seqids)) stop("No OlinkID values found in key file: ", key_path)
+
+# Temp files
+tmp_ids   <- tempfile(fileext = ".txt")
+awk_file  <- tempfile(fileext = ".awk")
+writeLines(seqids, tmp_ids)
+
+# Tiny awk program (avoids R quoting woes)
+awk_lines <- c(
+  'BEGIN { FS=OFS="\\t" }',
+  'FNR==NR { gsub(/\\r$/, "", $0); if (length($0)) a[$0]=1; next }',
+  'FNR==1 { pc=0; for (i=1; i<=NF; i++) if ($i=="phenotype_id") { pc=i; break }',
+  '         if (pc==0) { print "ERROR: phenotype_id column not found" > "/dev/stderr"; exit 3 }',
+  '         print; next }',
+  '{ pid=$pc; gsub(/\\r$/, "", pid); split(pid, parts, /_/); tag=parts[1]; if (tag in a) print }'
+)
+writeLines(awk_lines, awk_file)
+
+# Run awk: first input = SeqID list, second = big file; write stdout to out_path
+old_loc <- Sys.getenv("LC_ALL", unset = NA)
+Sys.setenv(LC_ALL = "C")
+on.exit({ if (!is.na(old_loc)) Sys.setenv(LC_ALL = old_loc) else Sys.unsetenv("LC_ALL") }, add = TRUE)
+
+ret <- system2("awk", args = c("-f", awk_file, tmp_ids, unadj_path), stdout = out_path)
+if (ret != 0) stop("awk failed with exit code ", ret)
+
+cat("Wrote filtered file:\n  ", out_path, "\n")
+cat("Line count (incl. header): ",
+    sub("^\\s*(\\d+).*", "\\1", system2("wc", c("-l", out_path), stdout = TRUE)), "\n")
+```
+
+
+```{r}
+## --- packages ---
+library(locuszoomr)
+library(dplyr)
+library(stringr)
+library(data.table)
+library(ggplot2)
+library(gridExtra)
+
+## --- paths & I/O ---
+ld_dir <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/ld_info/NEW_matrices"
+plot_output_dir <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/NEW_LZ_plots"
+dir.create(plot_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+# Adjusted assoc
+adj_path   <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/adjust_for_snps_in_model_prelim_dec2024/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.txt"
+# NO-ADJ assoc
+#noadj_path <- "/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/soma7k/cis_nominal/cis_nominal_txt/mesa.soma7k.allchr.cis.nominal.txt"
+
+noadj_path <- out_path
+
+## --- read robustly ---
+read_assoc_safe <- function(path) {
+  data.table::fread(
+    path,
+    sep = "\t",
+    header = TRUE,
+    fill = TRUE,
+    quote = "",
+    na.strings = c("NA", "")
+  )
+}
+
+assoc_dat_adj <- read_assoc_safe(adj_path)
+assoc_dat_no_adj <- read_assoc_safe(noadj_path)
+```
+
+```{r}
+library(AnnotationHub)
+ah <- AnnotationHub()
+#query(ah, "EnsDb.Hsapiens")
+ensDb_v106 <- ah[["AH98047"]]
+
+```
+```{r}
+# Ensure keys are character
+summary_df <- summary_df %>%
+  mutate(
+    phenotype = as.character(phenotype),
+    lead_snp  = as.character(lead_snp),
+    snp2     = as.character(snp2)
+  )
+
+# ---- Standardize assoc_dat to what locus() expects ----
+assoc_dat_noadj_std <- assoc_dat_no_adj %>%
+  dplyr::mutate(
+    phenotype_tag = sub("_.*$", "", phenotype_id),
+    CHROM = as.character(stringr::str_split_fixed(variant_id, "_", 4)[,1]),
+    pos   = as.numeric(stringr::str_split_fixed(variant_id, "_", 4)[,2]),
+    P.value   = as.numeric(pval_nominal),
+    MarkerName = paste0("chr", CHROM, ":", pos)
+  ) %>%
+  dplyr::filter(!is.na(CHROM) & !is.na(pos) & !is.na(P.value) & !is.na(MarkerName))
+
+assoc_dat_adj_std <- assoc_dat_adj %>%
+  dplyr::mutate(
+    phenotype_tag = sub("_.*$", "", phenotype_id),
+    CHROM = as.character(stringr::str_split_fixed(variant_id, "_", 4)[,1]),
+    pos   = as.numeric(stringr::str_split_fixed(variant_id, "_", 4)[,2]),
+    P.value   = as.numeric(pval_nominal),
+    MarkerName = paste0("chr", CHROM, ":", pos)
+  ) %>%
+  dplyr::filter(!is.na(CHROM) & !is.na(pos) & !is.na(P.value) & !is.na(MarkerName))
+
+
+assoc_window_from <- function(df_std, phenotype_tag, key, flank_bp = 250000) {
+  info <- parse_snp_key(key)
+  df_std %>%
+    dplyr::filter(
+      .data$phenotype_tag == phenotype_tag,
+      .data$CHROM == as.character(info$chr),
+      .data$pos >= info$pos - flank_bp,
+      .data$pos <= info$pos + flank_bp
+    ) %>%
+    dplyr::mutate(CHROM = as.character(info$chr))
+}
+
+# ---- Helpers ----
+parse_snp_key <- function(key) {
+  key <- as.character(key)
+  parts <- strsplit(key, "_", fixed = TRUE)[[1]]
+  if (length(parts) < 2) stop("Bad SNP key: ", key)
+  chr <- parts[1]; pos <- as.numeric(parts[2])
+  list(chr = chr, pos = pos, index = paste0("chr", chr, ":", pos))
+}
+
+library(stringr)
+library(data.table)
+library(dplyr)
+
+read_ld <- function(ld_path) {
+  if (!file.exists(ld_path)) return(NULL)
+  dt <- fread(ld_path)
+
+  # Expect SNP_A / SNP_B like "1_8933050_T_C" (chr_pos_ref_alt).
+  # Robustly split into up to 4 parts and take chr & pos only.
+  split_b <- str_split_fixed(dt$SNP_B, "_", 4)
+  split_a <- str_split_fixed(dt$SNP_A, "_", 4)
+
+  # If your LD files sometimes *omit* chr (e.g., "8933050_T_C"),
+  # we’ll detect that and treat the first field as pos.
+  get_chr <- function(parts) ifelse(grepl("^[0-9XYM]+$", parts[,1]), parts[,1], NA_character_)
+  get_pos <- function(parts) {
+    # If first field wasn't chr, treat it as pos
+    ifelse(is.na(get_chr(parts)), parts[,1], parts[,2])
+  }
+
+  chr_b <- get_chr(split_b)
+  pos_b <- get_pos(split_b)
+  chr_a <- get_chr(split_a)
+  pos_a <- get_pos(split_a)
+
+  # Build consistent keys: "chr<chr>:<pos>"
+  snp1_chrpos <- ifelse(!is.na(chr_b), paste0("chr", chr_b, ":", pos_b), paste0("chr", chr_a, ":", pos_a))
+  snp2_chrpos <- ifelse(!is.na(chr_a), paste0("chr", chr_a, ":", pos_a), paste0("chr", chr_b, ":", pos_b))
+
+  out <- dt %>%
+    mutate(
+      snp1 = snp1_chrpos,
+      snp2 = snp2_chrpos,
+      rsquare = as.numeric(R2),
+      dprime  = 1,
+      # CRITICAL: MarkerName must be "chr<chr>:<pos>" to match assoc_dat_std
+      MarkerName = snp1_chrpos
+    ) %>%
+    dplyr::select(snp1, snp2, rsquare, dprime, MarkerName)
+
+  out
+}
+
+
+assoc_window <- function(phenotype_tag, key, flank_bp = 250000) {
+  info <- parse_snp_key(key)
+  assoc_dat_std %>%
+    dplyr::filter(
+      phenotype_tag == phenotype_tag,
+      CHROM == as.character(info$chr),
+      pos >= info$pos - flank_bp,
+      pos <= info$pos + flank_bp
+    ) %>%
+    mutate(CHROM = as.character(info$chr))
+}
+```
+
+
+
+```{r}
+## --- MAIN LOOP: left = (NO-ADJ lead, ADJ lead); right = (NO-ADJ snp2, ADJ snp2) ---
+flank_bp <- 250000
+
+for (i in seq_len(nrow(summary_df))) {
+  pheno   <- summary_df$phenotype[i]
+  gene   <- summary_df$gene[i]
+  leadKey <- summary_df$lead_snp[i]
+  snp2Key <- summary_df$snp2[i]
+
+  if (any(is.na(c(pheno, leadKey, snp2Key))) || any(c(pheno, leadKey, snp2Key) == "")) {
+    message("Row ", i, ": missing phenotype/lead_snp/snp2; skipping."); next
+  }
+
+  lead_info <- parse_snp_key(leadKey)
+  snp2_info <- parse_snp_key(snp2Key)
+  xrange    <- c(lead_info$pos - flank_bp, lead_info$pos + flank_bp)
+  seqname   <- as.character(lead_info$chr)
+
+  ld_lead <- read_ld(file.path(ld_dir, paste0(leadKey, ".ld"))); if (is.null(ld_lead)) { message("Row ", i, ": LD missing for ", leadKey); next }
+  ld_snp2 <- read_ld(file.path(ld_dir, paste0(snp2Key, ".ld"))); if (is.null(ld_snp2)) { message("Row ", i, ": LD missing for ", snp2Key); next }
+
+  ## Assoc windows (same chromosome window for all, centered on lead)
+  marg_noadj <- assoc_window_from(assoc_dat_noadj_std, pheno, leadKey, flank_bp)
+  cond_noadj <- assoc_window_from(assoc_dat_noadj_std, pheno, snp2Key,  flank_bp)
+  marg_adj   <- assoc_window_from(assoc_dat_adj_std,      pheno, leadKey, flank_bp)
+  cond_adj   <- assoc_window_from(assoc_dat_adj_std,      pheno, snp2Key,  flank_bp)
+
+  if (nrow(marg_noadj) == 0L) { message("Row ", i, ": no NO-ADJ assoc around lead for ", pheno); next }
+  if (nrow(cond_noadj) == 0L) { message("Row ", i, ": no NO-ADJ assoc around snp2 for ", pheno); next }
+  if (nrow(marg_adj)   == 0L) { message("Row ", i, ": no ADJ assoc around lead for ", pheno); next }
+  if (nrow(cond_adj)   == 0L) { message("Row ", i, ": no ADJ assoc around snp2 for ", pheno); next }
+
+  ## Join LD
+  dat_lead_noadj <- dplyr::left_join(marg_noadj, ld_lead, by = "MarkerName")
+  dat_lead_adj   <- dplyr::left_join(marg_adj,   ld_lead, by = "MarkerName")
+  dat_snp2_noadj <- dplyr::left_join(cond_noadj, ld_snp2, by = "MarkerName")
+  dat_snp2_adj   <- dplyr::left_join(cond_adj,   ld_snp2, by = "MarkerName")
+
+  if (nrow(dat_lead_noadj) == 0L) { message("Row ", i, ": no LD match NO-ADJ lead"); next }
+  if (nrow(dat_lead_adj)   == 0L) { message("Row ", i, ": no LD match ADJ lead");   next }
+  if (nrow(dat_snp2_noadj) == 0L) { message("Row ", i, ": no LD match NO-ADJ snp2"); next }
+  if (nrow(dat_snp2_adj)   == 0L) { message("Row ", i, ": no LD match ADJ snp2");   next }
+
+  ## Locus objects with a FIXED x-range centered on the lead SNP
+  lz_lead_noadj <- locus(
+    data   = dat_lead_noadj, ens_db = ensDb_v106,
+    seqname = seqname, xrange = xrange,              # <-- fixed axis
+    LD     = "rsquare", chrom = "CHROM", pos = "pos", p = "P.value", labs = "MarkerName",
+    index_snp = lead_info$index
+  )
+  lz_lead_adj <- locus(
+    data   = dat_lead_adj, ens_db = ensDb_v106,
+    seqname = seqname, xrange = xrange,              # <-- fixed axis
+    LD     = "rsquare", chrom = "CHROM", pos = "pos", p = "P.value", labs = "MarkerName",
+    index_snp = lead_info$index
+  )
+  lz_snp2_noadj <- locus(
+    data   = dat_snp2_noadj, ens_db = ensDb_v106,
+    seqname = seqname, xrange = xrange,              # <-- fixed axis (still centered on lead)
+    LD     = "rsquare", chrom = "CHROM", pos = "pos", p = "P.value", labs = "MarkerName",
+    index_snp = snp2_info$index
+  )
+  lz_snp2_adj <- locus(
+    data   = dat_snp2_adj, ens_db = ensDb_v106,
+    seqname = seqname, xrange = xrange,              # <-- fixed axis
+    LD     = "rsquare", chrom = "CHROM", pos = "pos", p = "P.value", labs = "MarkerName",
+    index_snp = snp2_info$index
+  )
+
+  ## Plots (order per your spec)
+  p_lead_noadj <- gg_scatter(lz_lead_noadj, labels = "index") + ggtitle(paste0(pheno, " ", gene, " — NO-ADJ — lead ", leadKey))
+  p_lead_adj   <- gg_scatter(lz_lead_adj,   labels = "index") + ggtitle(paste0(pheno, " ", gene, " — ADJ — lead ",   leadKey))
+  p_snp2_noadj <- gg_scatter(lz_snp2_noadj, labels = "index") + ggtitle(paste0(pheno, " ", gene, " — NO-ADJ — snp2 ", snp2Key))
+  p_snp2_adj   <- gg_scatter(lz_snp2_adj,   labels = "index") + ggtitle(paste0(pheno, " ", gene, " — ADJ — snp2 ",   snp2Key))
+
+  ## One gene track (lead locus & fixed xrange) reused under each column
+  gtrk_lead <- gg_genetracks(lz_lead_adj)
+
+  ## LEFT column: NO-ADJ lead (top) | ADJ lead (bottom) | genes
+  left_col <- gridExtra::arrangeGrob(p_lead_noadj, p_lead_adj, gtrk_lead, ncol = 1)
+
+  ## RIGHT column: NO-ADJ snp2 (top) | ADJ snp2 (bottom) | same genes/xrange
+  right_col <- gridExtra::arrangeGrob(p_snp2_noadj, p_snp2_adj, gtrk_lead, ncol = 1)
+
+  ## combine L | R
+  both <- gridExtra::arrangeGrob(left_col, right_col, ncol = 2, widths = c(1, 1))
+
+  out_pdf <- file.path(plot_output_dir, paste0(pheno, "_", gene, "_", leadKey, "_STACKED_LZ_NOADJvsADJ_fixedX.pdf"))
+  grDevices::pdf(out_pdf, width = 16, height = 12)
+  grid::grid.newpage(); grid::grid.draw(both)
+  grDevices::dev.off()
+  message("Wrote: ", out_pdf)
+}
+```
+
+```{r}
+summary_df
+```
+
+
+
+#```{r}
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+  install.packages("BiocManager")
+}
+
+# Core packages you’ll need
+BiocManager::install(c(
+  "AnnotationHub",
+  "ensembldb",
+  "GenomicFeatures",
+  "EnsDb.Hsapiens.v106"   # Ensembl v106 gene models
+))
+#```
+
+
+

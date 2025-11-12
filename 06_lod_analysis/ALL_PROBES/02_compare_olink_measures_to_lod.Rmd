@@ -1,0 +1,242 @@
+---
+title: "02_compare_olink_measures_to_lod"
+author: "J Nicholas"
+date: "2024-09-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+### Read in Global LOD measures
+lod_global<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/olink_lod_values/mesa_olink3k_global_lod_external_controls_included_ANALYSIS_PLATES_ONLY.txt')
+
+### Read in all Olink measures
+measures<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/olink3k/corrected_march2024/mesa_olink3k_exam1_data_untransformed_formatted.txt')
+
+### Read in protein list
+proteins<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+
+### Read in participants list
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt')
+
+
+### Read in cis-pQTL data
+pqtl<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/01_joined_credible_sets/all_probes/mesa_cispqtl_ALL_PROBES_significant_credible_sets_removed_ld_joined_not_annotated.txt')
+
+### Read in trans-pQTL data
+trans<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_transpqtl_1e-11_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt')
+
+probes_to_keep<-corr
+```
+
+```{r}
+# Generate list of Olink IDs with a cis-pQTL in our analysis
+pqtl<-pqtl%>%filter(!is.na(cs_id_olink))%>%
+  filter(lead_olink==TRUE)%>%
+  distinct(OlinkID)
+
+# Generate list of Olink IDs with a trans-pQTL in our analysis
+transpqtl<-trans%>%filter(lead_olink==TRUE)
+
+# Generate list of Olink IDs with a pleiotropic trans-pQTL in our analysis
+pleiotropic<-trans%>%filter(lead_olink==TRUE)%>%
+  filter(Olink_CS_in_Pleiotropic_Region==TRUE)
+```
+
+```{r}
+corr<-corr%>%select(OlinkID, correlation)
+```
+
+
+```{r}
+# Filter measures down to those included in our study
+measures<-measures%>%filter(sidno%in%participants$sidno)
+
+measures_long <- measures %>%
+  pivot_longer(
+    cols = starts_with("OID"),  # Columns that start with "OID"
+    names_to = "OlinkID",        # New column name for the OID values
+    values_to = "NPX"          # New column name for the corresponding values
+  )
+
+### Filter to protein measures used in our analysis 
+measures_long<-measures_long%>%filter(OlinkID %in% probes_to_keep$OlinkID)
+
+### Look at number of samples with measures below Global LOD
+combined<-left_join(measures_long, lod_global, by="OlinkID")
+
+### Make indicator column that denotes "TRUE" if a given OlinkID has a pQTL on Olink
+combined<-combined%>%
+  mutate(cispQTL=ifelse(OlinkID%in%pqtl$OlinkID, "TRUE", "FALSE"))%>%
+  mutate(transpQTL=ifelse(OlinkID%in%transpqtl$OlinkID, "TRUE", "FALSE"))%>%
+  mutate(pleiotropic_transpQTL=ifelse(OlinkID%in%pleiotropic$OlinkID, "TRUE", "FALSE"))
+
+
+combined<-combined%>%mutate(Below_LOD=ifelse(NPX<LOD, TRUE, FALSE))%>%
+  group_by(OlinkID)%>%
+  mutate(Total_Measures=n_distinct(NWDID, PlateID))%>%
+  ungroup() 
+
+# Create df of measures below LOD, and count how many have measures below LOD 
+below_lod<-combined%>%filter(Below_LOD==TRUE)%>%
+  group_by(OlinkID)%>%
+  mutate(Total_Measures_Below_LOD=n_distinct(NWDID, PlateID))%>%
+  ungroup()%>%
+  distinct(OlinkID, .keep_all = T)
+
+# Create df of measures above LOD, and count how many measures above LOD for each protein
+above_lod<-combined%>%filter(Below_LOD==FALSE)%>%
+  group_by(OlinkID)%>%
+  mutate(Total_Measures_Above_LOD=n_distinct(NWDID, PlateID))%>%
+  ungroup()%>%
+  distinct(OlinkID, .keep_all = T)
+
+# Combined counts of measures above/below LOD for each protein into dataframe
+combined<-combined%>%dplyr::select(OlinkID, Total_Measures, cispQTL, transpQTL, pleiotropic_transpQTL)%>%
+  distinct(OlinkID, Total_Measures, cispQTL, transpQTL, pleiotropic_transpQTL)
+below_lod<-below_lod%>%dplyr::select(OlinkID, Total_Measures_Below_LOD)
+above_lod<-above_lod%>%dplyr::select(OlinkID, Total_Measures_Above_LOD)
+
+lod_counts<-left_join(combined, below_lod, by="OlinkID")
+lod_counts<-left_join(lod_counts, above_lod, by="OlinkID")
+lod_counts<-left_join(lod_counts, corr, by="OlinkID")
+
+# Change NA values to 0 if all values above/below LOD
+lod_counts<-lod_counts%>%mutate(Total_Measures_Below_LOD = ifelse(is.na(Total_Measures_Below_LOD) &
+                                                        Total_Measures_Above_LOD==Total_Measures, 0,
+                                                      Total_Measures_Below_LOD))%>%
+  mutate(Total_Measures_Above_LOD = ifelse(is.na(Total_Measures_Above_LOD) &
+                                                        Total_Measures_Below_LOD==Total_Measures, 0,
+                                                      Total_Measures_Above_LOD))
+
+# Calculate % of measures below LOD 
+lod_counts<-lod_counts%>%
+  mutate(Percent_Below_LOD=Total_Measures_Below_LOD/Total_Measures*100)%>%
+  mutate(Percent_Above_LOD=Total_Measures_Above_LOD/Total_Measures*100)%>%
+  arrange(Percent_Below_LOD)
+
+hist(lod_counts$Percent_Below_LOD)
+hist(lod_counts$Percent_Above_LOD)
+```
+
+
+```{r}
+# Define the total distinct OlinkIDs for percentage calculations
+total_olinkids <- lod_counts %>%  filter(!is.na(Percent_Below_LOD)) %>% distinct(OlinkID) %>% nrow()
+
+# Create the summary table with an additional Percent column
+summary_table <- rbind(
+  data.frame(
+    Description = "Total Distinct OlinkIDs",
+    Count = lod_counts %>% distinct(OlinkID) %>% nrow(), 
+    Percent = NA,
+    Median_Correlation = lod_counts %>% distinct(OlinkID, .keep_all = T) %>%  summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "Distinct OlinkIDs (non-NA Percent_Below_LOD)",
+    Count = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD > 50%",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50) %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50) %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50) %>% distinct(OlinkID, .keep_all = T) %>%  summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50) %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "Distinct OlinkIDs where cispQTL == TRUE",
+    Count = lod_counts %>% filter(cispQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(cispQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(cispQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(cispQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "Distinct OlinkIDs where transpQTL == TRUE",
+    Count = lod_counts %>% filter(transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "Distinct OlinkIDs where pleiotropic transpQTL == TRUE",
+    Count = lod_counts %>% filter(pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD > 50% and cispQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50 & cispQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50 & cispQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50 & cispQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50 & cispQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+    data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD > 50% and transpQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50 & transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50 & transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50 & transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50 & transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD > 50% and pleiotropic transpQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD > 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD < 50% and cispQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD < 50 & cispQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD < 50 & cispQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD < 50 & cispQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD < 50 & cispQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD < 50% and transpQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD < 50 & transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD < 50 & transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD < 50 & transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD < 50 & transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  ),
+  data.frame(
+    Description = "OlinkIDs with Percent_Above_LOD < 50% and pleiotropic transpQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD < 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD < 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID) %>% nrow()) / total_olinkids * 100,
+    Median_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% filter(Percent_Above_LOD < 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(median_correlation = median(correlation, na.rm = TRUE)),
+    Mean_Correlation = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>%filter(Percent_Above_LOD < 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(OlinkID, .keep_all = T) %>% summarise(mean_correlation = mean(correlation, na.rm = TRUE))
+  )
+)
+
+# Display the summary table
+print(summary_table)
+```
+
+
+```{r}
+lod_counts<-left_join(lod_counts, lod_global)%>%
+  distinct(OlinkID, .keep_all = T)%>%
+  select(-correlation)
+```
+```{r}
+write.table(lod_counts, 
+             '/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/FIXED_VALUES_SEPT_2024/mesa_olink3k_hand_calculated_lod_results_summary.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

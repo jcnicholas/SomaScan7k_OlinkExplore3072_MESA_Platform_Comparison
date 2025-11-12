@@ -1,0 +1,275 @@
+---
+title: "epi_forest_plot_REDO_make_pretty_pdf"
+output: html_document
+date: "2025-11-06"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+
+# Load required libraries
+library(forestplot)
+```
+
+```{r}
+epi<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probe_set_protein_measures_pre_and_post_PAV_adjustment.txt')
+
+df<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+```
+
+```{r}
+library(tidyr)
+
+# --- keep your plot_dat build from the previous step up to the mutate() that defines Model ---
+# --- filter to PLAUR first (faster & simpler joins) ---
+df_plaur <- df %>% filter(`Entrez.Gene.Name` == "PILRA")
+
+# --- Estimates to long ---
+est_long <- df_plaur %>%
+  pivot_longer(
+    cols = matches("^Estimate_(Soma|Olink)_(Residuals_)?(Age|Sex|BMI|T2D)$"),
+    names_to = "col",
+    values_to = "Estimate"
+  ) %>%
+  mutate(
+    Platform  = str_extract(col, "(Soma|Olink)"),
+    Trait     = str_extract(col, "(Age|Sex|BMI|T2D)$"),
+    Residuals = if_else(str_detect(col, "_Residuals_"), "Residual", "NonResidual")
+  ) %>%
+  select(-col)
+
+# --- SE to long ---
+se_long <- df_plaur %>%
+  pivot_longer(
+    cols = matches("^StdErr_(Soma|Olink)_(Residuals_)?(Age|Sex|BMI|T2D)$"),
+    names_to = "col",
+    values_to = "StdErr"
+  ) %>%
+  mutate(
+    Platform  = str_extract(col, "(Soma|Olink)"),
+    Trait     = str_extract(col, "(Age|Sex|BMI|T2D)$"),
+    Residuals = if_else(str_detect(col, "_Residuals_"), "Residual", "NonResidual")
+  ) %>%
+  select(-col)
+
+# --- Join and compute CI ---
+plot_dat <- est_long %>%
+  inner_join(
+    se_long,
+    by = c("SeqId_Soma","OlinkID","Entrez.Gene.Name","UniProt","variant_id",
+           "Platform","Trait","Residuals")
+  ) %>%
+  filter(!is.na(Estimate), !is.na(StdErr)) %>%
+  mutate(
+    Variant = factor(variant_id),                 # one row per association
+    Model = case_when(
+      Platform == "Soma"  & Residuals == "NonResidual" ~ "Soma",
+      Platform == "Soma"  & Residuals == "Residual"    ~ "Soma (Residuals)",
+      Platform == "Olink" & Residuals == "NonResidual" ~ "Olink",
+      Platform == "Olink" & Residuals == "Residual"    ~ "Olink (Residuals)"
+    ),
+    # enforce within-row order: Soma, Soma(Res), Olink, Olink(Res)
+    Model = factor(Model, levels = c("Soma","Soma (Residuals)","Olink","Olink (Residuals)")),
+    lower = Estimate - 1.96*StdErr,
+    upper = Estimate + 1.96*StdErr,
+    Trait = factor(Trait, levels = c("Age","Sex","BMI","T2D"))
+  )
+
+# Ensure desired within-variant order
+plot_dat <- plot_dat %>%
+  mutate(
+    Model = factor(Model,
+      levels = c("Soma","Soma (Residuals)","Olink","Olink (Residuals)")
+    )
+  )
+
+# Ensure desired within-variant order
+plot_dat <- plot_dat %>%
+  mutate(
+    Model = factor(Model,
+      levels = c("Soma","Soma (Residuals)","Olink","Olink (Residuals)")
+    )
+  )
+
+# Build a y factor with 4 stacked rows per variant in the exact top→bottom order
+variant_levels <- plot_dat %>%
+  distinct(Variant) %>%
+  pull(Variant) %>%
+  as.character()
+
+# bottom→top order must be the reverse of what we want visually (ggplot draws bottom→top)
+y_levels <- unlist(lapply(
+  variant_levels,
+  function(v) paste(v, c("Olink (Residuals)", "Olink", "Soma (Residuals)", "Soma"), sep = "::")
+))
+
+plot_dat <- plot_dat %>%
+  mutate(y_id = factor(paste(Variant, as.character(Model), sep = "::"), levels = y_levels))
+
+# --- plot ---
+pd <- position_identity()  # no dodge needed; each of the 4 has its own y row
+
+p <- ggplot(plot_dat, aes(x = Estimate, y = y_id, color = Model)) +
+  geom_errorbarh(aes(xmin = lower, xmax = upper), height = 0.18, linewidth = 0.7) +
+  geom_point(size = 2.2) +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5, alpha = 0.7) +
+  scale_x_continuous(limits = c(-2, 4)) +
+  scale_color_manual(
+    values = c(
+      "Soma"              = "salmon",
+      "Soma (Residuals)"  = "#b91c1c",
+      "Olink"             = "lightblue",
+      "Olink (Residuals)" = "#1d4ed8"
+    ),
+    guide = guide_legend(title = NULL)
+  ) +
+  facet_grid(rows = vars(Trait), scales = "free_y", space = "free_y", switch = "y") +
+  scale_y_discrete(labels = NULL, breaks = NULL) +  # hide variant IDs on y-axis
+  labs(
+    #title = "PILRA Associations by Trait and Platform",
+    x = "Estimate (± 1.96 × SE)",
+    y = NULL
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "top",
+    strip.placement = "outside",
+    strip.text.y.left = element_text(angle = 0, face = "bold"),
+    panel.spacing.y = unit(0.8, "lines")
+  )
+
+p
+# pdf("PLAUR_forest_ordered_no_variant_labels.pdf", width = 8, height = 9); print(p); dev.off()
+
+```
+```{r}
+library(dplyr)
+library(ggplot2)
+
+## --- Age-only data with relabeled models ---
+age_dat <- plot_dat %>%
+  filter(Trait == "Age") %>%                             # keep only Age
+  mutate(
+    # Rename residual models to PAV adjusted
+    Model = dplyr::recode(
+      Model,
+      "Soma (Residuals)"  = "Soma (PAV adjusted)",
+      "Olink (Residuals)" = "Olink (PAV adjusted)"
+    ),
+    # Enforce order in the legend
+    Model = factor(
+      Model,
+      levels = c("Soma", "Soma (PAV adjusted)",
+                 "Olink", "Olink (PAV adjusted)")
+    )
+  )
+
+# Rebuild y-axis factor for Age-only plot
+variant_levels_age <- age_dat %>%
+  distinct(Variant) %>%
+  pull(Variant) %>%
+  as.character()
+
+# bottom→top order for ggplot (so top is Soma, then Soma PAV adj, then Olink, then Olink PAV adj)
+y_levels_age <- unlist(lapply(
+  variant_levels_age,
+  function(v) paste(
+    v,
+    c("Olink (PAV adjusted)", "Olink",
+      "Soma (PAV adjusted)", "Soma"),
+    sep = "::"
+  )
+))
+
+age_dat <- age_dat %>%
+  mutate(
+    y_id = factor(
+      paste(Variant, as.character(Model), sep = "::"),
+      levels = y_levels_age
+    )
+  )
+
+## --- Age-only plot ---
+pd <- position_identity()
+
+library(ggplot2)
+
+# Publication-compact version (max width ~4 inches)
+p_age <- ggplot(age_dat, aes(x = Estimate, y = y_id, color = Model)) +
+  # --- thicker straight bars ---
+  geom_segment(aes(x = lower, xend = upper, y = y_id, yend = y_id),
+               linewidth = 1.6) +
+  # --- larger points but balanced for 4-inch width ---
+  geom_point(size = 3) +
+  # --- reference line ---
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.8, alpha = 0.7) +
+  # --- color palette ---
+  scale_color_manual(
+    values = c(
+      "Soma"                 = "salmon",
+      "Soma (PAV adjusted)"  = "#b91c1c",
+      "Olink"                = "lightblue",
+      "Olink (PAV adjusted)" = "#1d4ed8"
+    ),
+    guide = guide_legend(title = NULL)
+  ) +
+  facet_grid(rows = vars(Trait), scales = "free_y", space = "free_y", switch = "y") +
+  scale_y_discrete(labels = NULL, breaks = NULL) +
+  labs(
+    x = "Estimate (± 1.96 × SE)",
+    y = NULL
+  ) +
+  theme_minimal(base_size = 16) +  # slightly smaller base font for compact width
+  theme(
+    legend.position = "top",
+    legend.text = element_text(size = 12),
+    axis.title.x = element_text(size = 14, face = "bold", color = "black", margin = margin(t = 6)),
+    axis.text.x  = element_text(size = 12, color = "black"),
+    strip.text.y.left = element_text(size = 13, face = "bold", angle = 0),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.spacing.y = unit(0.8, "lines"),
+    plot.margin = margin(5, 5, 5, 5)  # ensure nothing is cropped
+  )
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/epidemiological/forest_plots/PILRA_forest_ordered_no_variant_labels.pdf",
+    width = 4, height = 3)
+
+p_age_mod <- p_age +
+  # x-axis from -1 to 4 without messing with layout
+  coord_cartesian(xlim = c(-1, 4)) +
+  # shorter legend labels + 2-row legend
+  scale_color_manual(
+    values = c(
+      "Soma"                 = "salmon",
+      "Soma (PAV adjusted)"  = "#b91c1c",
+      "Olink"                = "lightblue",
+      "Olink (PAV adjusted)" = "#1d4ed8"
+    ),
+    breaks = c("Soma", "Soma (PAV adjusted)", "Olink", "Olink (PAV adjusted)"),
+    labels = c("Soma", "Soma (PAV-adj)", "Olink", "Olink (PAV-adj)"),
+    guide = guide_legend(
+      title = NULL,
+      nrow = 2,          # <--- legend in 2 rows
+      byrow = TRUE
+    )
+  ) +
+  theme(
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    legend.justification = "center",
+    legend.text = element_text(size = 9),
+    legend.key.width  = unit(1.4, "lines"),
+    legend.key.height = unit(0.6, "lines"),
+    plot.margin = margin(t = 5, r = 5, b = 20, l = 5)  # a little extra bottom space
+  )
+
+print(p_age_mod)
+dev.off()
+
+
+
+```
+

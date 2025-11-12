@@ -1,0 +1,137 @@
+---
+title: "look_at_PC_GWAS_results"
+output: html_document
+date: "2025-08-08"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+#library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+df<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/protein_PC_gwas_results/soma7k/mesa_olink3k_full_trans_results.txt')
+```
+
+
+
+```{r}
+library(tidyselect)
+library(biomaRt)
+library(GenomicRanges)
+library(dplyr)
+
+mart <- useEnsembl("genes", dataset = "hsapiens_gene_ensembl")  # choose GRCh38 or GRCh37 with `GRCh = 37`
+genes_tbl <- getBM(
+  attributes = c("chromosome_name","start_position","end_position","hgnc_symbol","ensembl_gene_id"),
+  filters = "chromosome_name",
+  values = c(1:22, "X", "Y"),
+  mart = mart
+)
+
+genes <- GRanges(
+  seqnames = genes_tbl$chromosome_name,
+  ranges = IRanges(genes_tbl$start_position, genes_tbl$end_position),
+  hgnc_symbol = genes_tbl$hgnc_symbol,
+  ensembl_gene_id = genes_tbl$ensembl_gene_id
+)
+
+df_gr <- GRanges(seqnames = as.character(df$chrom), ranges = IRanges(df$pos, df$pos))
+hits <- nearest(df_gr, genes)
+
+df_annot <- df %>%
+  mutate(NEAREST_GENE = genes$hgnc_symbol[hits])
+
+df_annot
+```
+```{r}
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+library(stringr)
+
+# 1) Reference chr table (GRCh38 shown)
+chrlen <- c(
+  `1`=248956422, `2`=242193529, `3`=198295559, `4`=190214555, `5`=181538259,
+  `6`=170805979, `7`=159345973, `8`=145138636, `9`=138394717, `10`=133797422,
+  `11`=135086622, `12`=133275309, `13`=114364328, `14`=107043718, `15`=101991189,
+  `16`=90338345,  `17`=83257441,  `18`=80373285,  `19`=58617616,  `20`=64444167,
+  `21`=46709983,  `22`=50818468
+)
+chr_ref <- tibble(
+  chrom = 1:22,
+  chr_len = as.numeric(chrlen[as.character(1:22)])
+) %>%
+  mutate(cum_start = lag(cumsum(chr_len), default = 0),
+         center = cum_start + chr_len/2)
+
+# 2) Build data once using chr_ref
+dat <- df_annot %>%
+  filter(!is.na(PVAL), !is.na(pos), !is.na(chrom), chrom %in% 1:22) %>%
+  mutate(chrom = as.integer(chrom),
+         neglogp = -log10(PVAL), 
+         PHENOTYPE = str_remove(PHENOTYPE, "^Prot_")   # remove prefix
+         ) %>%
+  left_join(chr_ref %>% dplyr::select(chrom, cum_start), by = "chrom") %>%
+  mutate(bp_cum = pos + cum_start)
+
+# 3) Labels: top SNP per phenotype, only if -log10(P) > 30
+lab_hits <- dat %>%
+  group_by(PHENOTYPE) %>%
+  slice_min(order_by = PVAL, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  filter(neglogp > 10) %>%
+  mutate(label = paste0(PHENOTYPE, ": ", NEAREST_GENE))
+
+p <- ggplot(dat, aes(x = bp_cum, y = neglogp, color = PHENOTYPE)) +
+  geom_rect(data = chr_ref,
+            aes(xmin = cum_start, xmax = cum_start + chr_len,
+                ymin = -Inf, ymax = Inf, fill = factor(chrom %% 2)),
+            inherit.aes = FALSE, alpha = 0.08, show.legend = FALSE) +
+  geom_point(alpha = 0.7, size = 0.5) +
+  geom_text_repel(
+    data = lab_hits,
+    aes(x = bp_cum, y = neglogp, label = label, color = PHENOTYPE),
+    size = 5,                   # bigger label text
+    box.padding = 0.4,
+    min.segment.length = 0,
+    max.overlaps = Inf
+  ) +
+  scale_x_continuous(
+    breaks = chr_ref$center,
+    labels = as.character(chr_ref$chrom),
+    expand = expansion(mult = c(0.02, 0.08))
+  ) +
+  scale_y_continuous(
+  limits = c(0, 165),                # set min and max – change 60 to what you need
+  expand = expansion(mult = c(0.02, 0.08))
+) +
+  labs(x = "Chromosome", y = expression(-log[10](P))) +
+  geom_hline(yintercept = -log10(5e-8), linetype = "dashed") +
+  coord_cartesian(clip = "off") +
+  theme_minimal(base_size = 18) +          # increase global base size
+  theme(
+    axis.title = element_text(size = 20),  # axis labels
+    axis.text = element_text(size = 16),   # axis tick text
+    legend.text = element_text(size = 14), # legend text
+    legend.title = element_text(size = 16),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    legend.position = "none"
+  ) +
+  scale_fill_manual(values = c("0" = "grey85", "1" = "grey95"))
+
+p <- p + scale_x_continuous(
+  breaks = chr_ref$center,
+  labels = as.character(chr_ref$chrom),
+  expand = expansion(mult = c(0.09, 0.09))  # more padding left/right
+)
+
+pdf("olink_prot_PC_manhattan_plot.pdf", width = 16, height = 6)  # size in inches
+print(p)  
+dev.off()
+```
+
+
+

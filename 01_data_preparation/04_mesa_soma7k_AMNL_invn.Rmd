@@ -1,0 +1,146 @@
+---
+title: "mesa_soma7k_AMNL_inverse_normalize"
+author: "J Nicholas"
+date: "2024-03-21"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library("readxl")
+library(stringr)
+```
+
+```{r}
+#read in MESA exam 1 SomaScan 7k data
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/mesa_somascan7k_EXAM1_SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_IDmatched_10302023.txt')
+
+#read in MESA exam 1 overlapping participants with covariates
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates.txt') 
+
+#filter for overlapping participants
+dat<-merge(dat, participants, by="sidno") 
+
+
+key<-read_xlsx('/proj/raffieldlab/projects/MESA/SomaScan/UCSF-Ganz-MESA  - Clinical and SomaScan Data-selected/SomaScan_v4.1_7K_Annotated Content.XLSX', skip=8)
+
+# Formatting seqids in key so that it matches what's in data column names
+key<-key %>% mutate_at('SeqId', str_replace,'-', '.') #replace '-' with '.'
+
+key$SeqId<-gsub('.*^', 'seq.', key$SeqId) #add 'seq' string to beginning of ID
+```
+
+```{r}
+# Remove mouse protein measures.
+
+# Identify mouse proteins from key
+mouse_ids <- subset(key, Organism=="Mouse") #n=236 rows
+key$`UniProt ID`
+
+# Remove the corresponding mouse protein seqIDs columns from dat
+dat<-dat[, !(names(dat) %in% mouse_ids$SeqId)] #7411 columns -- all 236 mouse prots removed.
+
+seq_prefix <- "seq"
+count_matching_columns <- sum(grepl(paste0("^", seq_prefix), names(dat)))
+```
+
+```{r}
+# Function to check for missing data in each column and report results to a new dataframe
+check_missing_data <- function(data) {
+   # Create an empty dataframe to store the results
+   result_df <- data.frame(Column = character(), Missing_Percentage = numeric(), stringsAsFactors = FALSE)
+   
+   # Get the column names
+   columns <- names(data)
+   
+   # Iterate over each column
+   for (col in columns) {
+     # Count the missing values in the column
+     missing_count <- sum(is.na(data[[col]]))
+     
+     # Calculate the percentage of missing values
+     missing_percentage <- (missing_count / nrow(data)) * 100
+     
+     # Add the column name and the percentage of missing values to the result dataframe
+     result_df <- rbind(result_df, data.frame(Column = col, Missing_Percentage = missing_percentage, stringsAsFactors = FALSE))
+   }
+   
+   # Return the result dataframe
+   return(result_df)
+ }
+
+# Apply function to batch combined data
+ missing_dat <- check_missing_data(dat)
+ missing_dat
+ 
+ # Check for % missing >5% in batch combined data
+missing_dat<-subset(missing_dat,Missing_Percentage>0)
+missing_dat # No missing data
+```
+
+```{r}
+# Standardize data for proteins
+
+# Create a NEW traits array containing proteomic data (dependent variables) 
+traits<-dat %>% select(starts_with("seq"))
+
+for (z in names(traits)){
+  dat[[paste0(z,"_std")]]<-scale(dat[[paste0(z)]])
+}
+
+# select columns with standardized traits
+traits_std<-select(dat,ends_with("_std")) 
+traits_std
+
+# histograms of first 2 standardized traits batch 1
+mapply(hist,as.data.frame(traits_std[,1:2]),
+       main=colnames(traits_std[,1:2]),
+       xlab=colnames(traits_std[,1:2]))
+```
+
+```{r}
+## INVERSE NORMALIZE STANDARDIZED DATA HERE ##
+
+# write in the inverse normalize function - INVN 
+INVN <- function(x){
+ return(qnorm((rank(x,na.last="keep")-0.5)/sum(!is.na(x))))
+}
+
+#apply inverse normalize function to standardized traits across batches
+for (z in names(traits_std)){
+  dat[[paste0(z,"_INVN")]]<-INVN(dat[[paste0(z)]])
+}
+
+#select columns with standardized, imputed, inverse normalized traits
+traits_invn<-select(dat,ends_with("_INVN"))
+
+#histograms of inverse normalized data
+mapply(hist,as.data.frame(traits_invn[,1:2]),
+       main=colnames(traits_invn[,1:2]),
+       xlab=colnames(traits_invn[,1:2]))
+```
+
+
+```{r}
+#clean up column names so only _INVN suffix
+colnames(dat) = gsub("_std_INVN", "_INVN", colnames(dat))
+
+## SLIM DOWN FILE ## 
+
+#selecting data of interest 
+dat<-dat%>%select(sidno, Barcode2d, PlateId, ends_with("_INVN"))
+
+#remove _INVN suffix
+colnames(dat) = gsub("_INVN", "", colnames(dat))
+```
+
+```{r}
+write.table(dat, 
+              file = '/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_somascan7k_exam1_INVN_AMNL_hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_with_IDs.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```

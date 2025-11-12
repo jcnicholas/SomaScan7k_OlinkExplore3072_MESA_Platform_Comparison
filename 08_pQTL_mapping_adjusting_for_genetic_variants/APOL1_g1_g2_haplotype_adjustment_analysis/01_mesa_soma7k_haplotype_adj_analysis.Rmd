@@ -1,0 +1,109 @@
+---
+title: "haplotype_find_code_risk_status"
+author: "J Nicholas"
+date: "2024-12-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+
+High risk is If G1=1 and G2=1; or G1=2 and G2=0; or G1=0 and G2=2;
+
+All other combinations are low risk.
+
+
+```{r}
+## PATH TO SEND OUTPUT FILES TO
+out_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/sensitivity_analyses/adjust_for_apol1_g1_g2/input_files"
+
+
+g1<-read.delim('/proj/yunligrp/users/raffield/forMinzhi/uPAR/freeze8_rs73885319.raw.gz', sep=" ")
+
+g2<-read.delim('/proj/yunligrp/users/raffield/forMinzhi/uPAR/freeze8_rs71785313.raw.gz', sep=" ")
+
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT1889.txt')
+
+phen_soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_phenotype_file.bed')
+
+phen_olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_olink3k_phenotype_file.bed')
+
+covar_soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_exam1_covariates_for_cis_tensorqtl.txt')
+
+covar_olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_olink3k_exam1_covariates_for_cis_tensorqtl.txt')
+
+g1<-g1%>%filter(IID%in%participants$SAMPLE_ID)
+g2<-g2%>%filter(IID%in%participants$SAMPLE_ID)
+
+# chr22.36265860_G = G1
+# chr22.36265995_A = G2
+
+snps<-left_join(g1, g2)
+
+snps<-snps%>%mutate(Risk=ifelse((`chr22.36265860_G`==1 & `chr22.36265995_A`==1) | 
+                            (`chr22.36265860_G`==2 & `chr22.36265995_A`==0) |
+                            (`chr22.36265860_G`==0 & `chr22.36265995_A`==2), 
+                          1, 0))
+
+table(snps$Risk)
+
+phen_soma<-phen_soma%>%filter(grepl("APOL1", phenotype))
+phen_olink<-phen_olink%>%filter(grepl("APOL1", phenotype))
+
+
+phen_soma<-phen_soma %>% select(`X.chr`:phenotype, all_of(snps$IID))
+phen_olink<-phen_olink %>% select(`X.chr`:phenotype, all_of(snps$IID))
+
+covar_soma <- covar_soma %>% select(`X`, all_of(snps$IID))
+covar_olink <- covar_olink %>% select(`X`, all_of(snps$IID))
+
+snps<-snps%>%select(IID, chr22.36265860_G, chr22.36265995_A)
+
+snps<-as.data.frame(t(snps))
+
+snps<-tibble::rownames_to_column(snps, var = "X")
+
+colnames(snps) <- as.character(unlist(snps[1, ]))  # Set the first row as column names
+snps <- snps[-1, ]                                
+
+colnames(snps)[colnames(snps) == 'IID'] <- 'X'
+
+covar_soma<-rbind(covar_soma, snps)
+covar_olink<-rbind(covar_olink, snps)
+
+colnames(phen_soma)[colnames(phen_soma) == 'X.chr'] <- '#chr'
+colnames(phen_olink)[colnames(phen_olink) == 'X.chr'] <- '#chr'
+
+write.table(covar_soma, 
+              file = paste0(out_dir, "/mesa_soma7k_exam1_covariates_for_cis_tensorqtl_APOL1_snps.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(covar_olink, 
+              file = paste0(out_dir, "/mesa_olink_exam1_covariates_for_cis_tensorqtl_APOL1_snps.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(phen_soma, 
+              file = paste0(out_dir, "/mesa_soma_exam1_APOL1_phenotypes.bed"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(phen_olink, 
+              file = paste0(out_dir, "/mesa_olink_exam1_APOL1_phenotypes.bed"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

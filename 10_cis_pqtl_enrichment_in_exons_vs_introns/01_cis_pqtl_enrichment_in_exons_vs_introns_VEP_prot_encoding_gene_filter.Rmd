@@ -1,0 +1,239 @@
+---
+title: "cis_pqtl_enrichment_in_exons_vs_introns"
+output: html_document
+date: "2025-07-07"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+library(tidyr)
+library(data.table)
+library(ggplot2)
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/exon_vs_localization_of_cispQTL"
+
+# Load input files
+dat_full <- read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+wgsa <- fread('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/02_wgsa_lookups/mesa_cispqtl_allprobes_wgsa095_output.annotated.snp.gz')
+
+# Prepare dat_full
+dat_full <- dat_full %>%
+  dplyr::select(CHR_POS, Entrez.Gene.Name, lead_soma, lead_olink) %>%
+  mutate(CHR_POS = str_replace(CHR_POS, "^chr(\\d+):(\\d+)$", "\\1_\\2"))
+
+# Prepare wgsa and split gene/consequence annotations
+wgsa_long <- wgsa %>%
+  dplyr::select(`#chr`, pos, id, VEP_ensembl_Consequence, VEP_ensembl_Gene_Name) %>%
+  mutate(CHR_POS = paste0(`#chr`, "_", pos)) %>%
+  dplyr::select(CHR_POS, id, VEP_ensembl_Consequence, VEP_ensembl_Gene_Name) %>%
+  separate_rows(VEP_ensembl_Consequence, VEP_ensembl_Gene_Name, sep = "\\|") %>%
+  filter(VEP_ensembl_Gene_Name != "")  # Optional: remove empty gene names
+
+# Join annotated long-format WGSA to dat_full
+dat <- full_join(dat_full, wgsa_long, by = "CHR_POS")
+
+dat<-dat%>%
+  group_by(CHR_POS)%>%
+  arrange(desc(Entrez.Gene.Name == VEP_ensembl_Gene_Name)) %>%
+  slice_head(n = 1) %>%
+  ungroup()
+
+dat <- dat %>%
+  mutate(
+    gene_match = Entrez.Gene.Name == VEP_ensembl_Gene_Name,
+    simple_consequence = case_when(
+      str_detect(VEP_ensembl_Consequence, "missense|synonymous|stop|start|frameshift|exon|splice|protein_altering_variant|coding_sequence_variant|incomplete_terminal_codon_variant|stop_retained_variant") & gene_match ~ "exonic_prot_encoding_gene",
+      str_detect(VEP_ensembl_Consequence, "missense|synonymous|stop|start|frameshift|exon|splice") & !gene_match ~ "exonic_other_gene",
+      str_detect(VEP_ensembl_Consequence, "intron") & gene_match ~ "intronic_prot_encoding_gene",
+      str_detect(VEP_ensembl_Consequence, "intron") & !gene_match ~ "intronic_other_gene",
+      str_detect(VEP_ensembl_Consequence, "UTR") ~ "UTR",
+      str_detect(VEP_ensembl_Consequence, "intergenic") ~ "intergenic",
+      str_detect(VEP_ensembl_Consequence, "upstream|downstream") ~ "regulatory",
+      str_detect(VEP_ensembl_Consequence, "non_coding_transcript") ~ "noncoding",
+      VEP_ensembl_Consequence == "." ~ "unknown",
+      TRUE ~ "other"
+    )
+  ) 
+
+
+all_ss_leads<-dat_full%>%filter(lead_soma==TRUE)
+all_ol_leads<-dat_full%>%filter(lead_olink==TRUE)
+
+ss_leads<-dat%>%filter(lead_soma==TRUE)
+ol_leads<-dat%>%filter(lead_olink==TRUE)
+
+ss_leads_not_mapped <- all_ss_leads %>% filter(!CHR_POS %in% ss_leads$CHR_POS)
+ol_leads_not_mapped <- all_ol_leads %>% filter(!CHR_POS %in% ol_leads$CHR_POS)
+```
+
+```{r}
+unknown_snps<-dat%>%filter(simple_consequence=="unknown")
+table(unknown_snps$VEP_ensembl_Consequence)
+```
+
+```{r}
+# Step 1: Make the annotation count table
+ss_plot_data <- as.data.frame(table(ss_leads$simple_consequence))
+colnames(ss_plot_data) <- c("Region_Class", "Count")
+
+# Step 2: Add unmapped leads to "unknown" category
+unknown_index <- which(ss_plot_data$Region_Class == "unknown")
+
+if (length(unknown_index) > 0) {
+  # If "unknown" already exists, add to it
+  ss_plot_data$Count[unknown_index] <- ss_plot_data$Count[unknown_index] + nrow(ss_leads_not_mapped)
+} else {
+  # If "unknown" doesn't exist, create it with the unmapped count
+  ss_plot_data <- rbind(
+    ss_plot_data,
+    data.frame(Region_Class = "unknown", Count = nrow(ss_leads_not_mapped))
+  )
+}
+
+pdf(paste0(output_dir, "/Soma_VEP_annotations_considering_prot_encoding_gene_script4.pdf"), width = 8, height = 6)
+
+# Plot
+ggplot(ss_plot_data, aes(x = reorder(Region_Class, Count), y = Count)) +
+  geom_bar(stat = "identity", fill = "salmon") +
+  coord_flip() +
+  scale_y_continuous(limits = c(0, 600), breaks = seq(0, 600, by = 100)) +
+  labs(
+    title = "SomaScan Lead Variant Annotation -- VEP",
+    x = "Region Class",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 14)
+
+dev.off()
+```
+
+```{r}
+# Step 1: Make the annotation count table
+ss_plot_data <- as.data.frame(table(ss_leads$simple_consequence))
+colnames(ss_plot_data) <- c("Region_Class", "Count")
+
+# Step 2: Add unmapped leads to "unknown" category
+unknown_index <- which(ss_plot_data$Region_Class == "unknown")
+
+if (length(unknown_index) > 0) {
+  ss_plot_data$Count[unknown_index] <- ss_plot_data$Count[unknown_index] + nrow(ss_leads_not_mapped)
+} else {
+  ss_plot_data <- rbind(
+    ss_plot_data,
+    data.frame(Region_Class = "unknown", Count = nrow(ss_leads_not_mapped))
+  )
+}
+
+# Step 3: Calculate total and proportions
+ss_plot_data <- ss_plot_data %>%
+  mutate(Proportion = Count / sum(Count))
+
+# Step 4: Save proportional plot as PDF
+pdf(paste0(output_dir, "/Soma_VEP_annotations_proportions_script4.pdf"), width = 8, height = 6)
+
+ggplot(ss_plot_data, aes(x = reorder(Region_Class, Proportion), y = Proportion)) +
+  geom_bar(stat = "identity", fill = "salmon") +
+  coord_flip() +
+  scale_y_continuous(
+    limits = c(0, .5),
+    breaks = seq(0, .5, by = 0.1),
+    labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "SomaScan Lead Variant Annotation — VEP (Proportion)",
+    x = "Region Class",
+    y = "Proportion of Total"
+  ) +
+  theme_minimal(base_size = 14)
+
+dev.off()
+
+```
+
+
+```{r}
+# Step 2: Create count table
+ol_plot_data <- as.data.frame(table(ol_leads$simple_consequence))
+colnames(ol_plot_data) <- c("Region_Class", "Count")
+
+# Step 3: Add unmapped leads to "unknown" category
+unknown_index <- which(ol_plot_data$Region_Class == "unknown")
+
+if (length(unknown_index) > 0) {
+  # If "unknown" already exists, add to it
+  ol_plot_data$Count[unknown_index] <- ol_plot_data$Count[unknown_index] + nrow(ol_leads_not_mapped)
+} else {
+  # If "unknown" doesn't exist, create it with the unmapped count
+  ol_plot_data <- rbind(
+    ol_plot_data,
+    data.frame(Region_Class = "unknown", Count = nrow(ol_leads_not_mapped))
+  )
+}
+
+# Open PDF device
+pdf(paste0(output_dir, "/Olink_VEP_annotations_considering_prot_encoding_gene_script4.pdf"), width = 8, height = 6)
+
+# Step 4: Plot
+ggplot(ol_plot_data, aes(x = reorder(Region_Class, Count), y = Count)) +
+  geom_bar(stat = "identity", fill = "lightblue") +
+  coord_flip() +
+  scale_y_continuous(limits = c(0, 600), breaks = seq(0, 600, by = 100)) +
+  labs(
+    title = "Olink Lead Variant Annotation -- VEP",
+    x = "Region Class",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 14)
+
+dev.off()
+
+```
+
+```{r}
+library(ggplot2)
+
+# Step 1: Create count table
+ol_plot_data <- as.data.frame(table(ol_leads$simple_consequence))
+colnames(ol_plot_data) <- c("Region_Class", "Count")
+
+# Step 2: Add unmapped leads to "unknown" category
+unknown_index <- which(ol_plot_data$Region_Class == "unknown")
+
+if (length(unknown_index) > 0) {
+  ol_plot_data$Count[unknown_index] <- ol_plot_data$Count[unknown_index] + nrow(ol_leads_not_mapped)
+} else {
+  ol_plot_data <- rbind(
+    ol_plot_data,
+    data.frame(Region_Class = "unknown", Count = nrow(ol_leads_not_mapped))
+  )
+}
+
+# Step 3: Compute proportions
+ol_plot_data <- ol_plot_data %>%
+  mutate(Proportion = Count / sum(Count))
+
+# Step 4: Save proportion plot to PDF
+pdf(paste0(output_dir, "/Olink_VEP_annotations_proportions_script4.pdf"), width = 8, height = 6)
+
+ggplot(ol_plot_data, aes(x = reorder(Region_Class, Proportion), y = Proportion)) +
+  geom_bar(stat = "identity", fill = "lightblue") +
+  coord_flip() +
+  scale_y_continuous(
+    limits = c(0, .5),
+    breaks = seq(0, .5, by = 0.1),
+    labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "Olink Lead Variant Annotation — VEP (Proportion)",
+    x = "Region Class",
+    y = "Proportion of Total"
+  ) +
+  theme_minimal(base_size = 14)
+
+dev.off()
+```
+

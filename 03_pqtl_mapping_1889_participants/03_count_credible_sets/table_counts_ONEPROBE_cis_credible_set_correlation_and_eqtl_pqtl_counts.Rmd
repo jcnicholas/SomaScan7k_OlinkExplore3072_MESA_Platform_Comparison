@@ -1,0 +1,1258 @@
+---
+title: "table_3_cis_credible_set_counts_and_correlation"
+author: "J Nicholas"
+date: "2024-07-08"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+options(scipen = 0)
+```
+
+```{r}
+# Read in full summary by prot
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_per_probe_PROTEIN_SUMMARY_cispqtl_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_protein.txt')
+
+dat<-dat %>% filter(pair_rank==1)
+```
+
+
+```{r}
+correlation <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_on both platforms",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific cis-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Olink specific cis-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "No cis-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  )
+  )
+correlation
+```
+
+```{r}
+### DEFINE COUNTS of credible sets as variables to be used in percentage calculations below
+
+cis_both<-dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE)%>%
+  nrow()
+
+cis_conc<-dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE)%>%
+  nrow()
+
+cis_disc<-dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE)%>%
+  nrow()
+
+cis_spec<-dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE))%>%
+  nrow()
+```
+
+
+
+
+
+
+```{r}
+### PAVs -- Column set 1 -- both platforms
+pavs <- bind_rows(
+  dat %>%
+    filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_both_platforms_PAV",
+      N = n_distinct(UniProt),
+      Percent = n_distinct(UniProt) / cis_both*100,
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE)
+    ),
+  
+  dat %>%
+    filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "Platform_concordant_cis_pQTL_PAV_on_both_platforms",
+      N = n_distinct(UniProt),
+      Percent = n_distinct(UniProt) / cis_conc*100,
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE)
+    ),
+  
+  dat %>%
+    filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE &
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "Platform_discordant_cis_pQTL_PAV_on_both_platforms",
+      N = n_distinct(UniProt),
+      Percent = n_distinct(UniProt) / cis_disc*100,
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE)
+    ),
+  
+  dat %>%
+    filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+            UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+            UniProt_has_cis_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+    summarise(
+      Condition = "Platform_specific_cis_pQTL_PAV",
+      N = n_distinct(UniProt),
+      Percent = n_distinct(UniProt) / cis_spec*100,
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE)
+    ),
+  
+  dat %>%
+    filter(UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "No_cis_pQTL",
+      N = n_distinct(UniProt),
+      Mean = mean(correlation, na.rm = TRUE),
+      Median = median(correlation, na.rm = TRUE),
+      SD = sd(correlation, na.rm = TRUE)
+    )
+)
+
+pavs
+```
+
+
+```{r}
+### eQTL -- Column set 1 -- both platforms
+eqtls <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE 
+           ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + eQTL",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL + eQTL on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL + CONCORDANT eQTL on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL + eQTL on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE &
+           UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Protein associates with platform discordant cis-pQTL + but also associated with a pQTL that is directionally concordant with eQTL on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL + eQTL",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+
+
+```{r}
+### ms -pQTL -- Column set 1 -- both platforms
+ms_pqtl <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           UniProt_associates_with_MS_pQTL_on_Soma == TRUE &
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE 
+           ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MSpQTL",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_MS_pQTL_on_Soma == TRUE &
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL + MSpQTL on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_associates_with_MS_pQTL_on_Soma == TRUE &
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL + MSpQTL on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_MS_pQTL_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_MS_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL + MSpQTL",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+```{r}
+### MS PAVs -- COLUMN SET 1 -- BOTH PLATFORMS
+ms_pav <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           (UniProt_associates_with_MS_PAV_on_Soma == TRUE &
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE) 
+           ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MS-PAV on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_MS_PAV_on_Soma == TRUE &
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL +  MS-PAV on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_associates_with_MS_PAV_on_Soma == TRUE &
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL +  MS-PAV on both platforms",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_MS_PAV_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_MS_PAV_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL +  MS-PAV",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+
+
+
+
+```{r}
+### PAVS -- COLUMN SET 3 -- One platform only
+pavs1_1 <- bind_rows(
+  dat %>%
+  filter(
+    UniProt_has_cis_pQTL_on_Soma == TRUE & 
+    UniProt_has_cis_pQTL_on_Olink == TRUE & 
+    (
+      UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE | 
+      UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE
+    ) & 
+    !(UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+      UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE)
+  ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + PAV on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE |
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) &
+           !(UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+      UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL + PAV on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE |
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) &
+           !(UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+      UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL + PAV on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL + PAV on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+
+```{r}
+### COLUMN SET 3 -- eQTL yes/no -- ONE PLATFORM ONLY 
+eqtls1_1 <- bind_rows(
+  dat %>%
+  filter(
+    (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_has_cis_pQTL_on_Olink == TRUE) &
+    (
+      (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+      (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)
+    ) & 
+    !(UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)
+  ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+  
+  
+  dat %>%
+  filter(
+    (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_has_cis_pQTL_on_Olink == TRUE) &
+      UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+    (
+      (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+      (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)
+    ) & 
+    !(UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)
+  ) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+    
+    dat %>%
+  filter(
+    (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_has_cis_pQTL_on_Olink == TRUE) &
+      UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+    (
+      (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+      (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)
+    ) & 
+    !(UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)
+  ) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL + eQTL one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+```{r}
+### COLUMN SET 3 -- ONE PLATFORM ONLY -- MS-pQTL
+ms_pqtl1_1 <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           (UniProt_associates_with_MS_pQTL_on_Soma == TRUE |
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE) &
+           !(UniProt_associates_with_MS_pQTL_on_Soma == TRUE &
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE)
+           ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MSpQTL on at least one platfomr",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_MS_pQTL_on_Soma == TRUE |
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE) &
+           !(UniProt_associates_with_MS_pQTL_on_Soma == TRUE &
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL + MSpQTL on at least one platform",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_associates_with_MS_pQTL_on_Soma == TRUE |
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE) &
+           !(UniProt_associates_with_MS_pQTL_on_Soma == TRUE &
+           UniProt_associates_with_MS_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL + MSpQTL on one platform",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_associates_with_MS_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_MS_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL + MSpQTL on platform with pQTL",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+
+
+```{r}
+### COLUMN SET 3 -- ONE PLATFORM ONLY -- MS-PAVs
+ms_pav1_1 <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           (UniProt_associates_with_MS_PAV_on_Soma == TRUE |
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE) &
+           !(UniProt_associates_with_MS_PAV_on_Soma == TRUE &
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE)
+           ) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MS-PAV one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE &
+           (UniProt_associates_with_MS_PAV_on_Soma == TRUE |
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE) &
+           !(UniProt_associates_with_MS_PAV_on_Soma == TRUE &
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform concordant cis-pQTL +  MS-PAV on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_associates_with_MS_PAV_on_Soma == TRUE |
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE) &
+           !(UniProt_associates_with_MS_PAV_on_Soma == TRUE &
+           UniProt_associates_with_MS_PAV_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform discordant cis-pQTL +  MS-PAV one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_MS_PAV_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_MS_PAV_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL +  MS-PAV one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+
+```{r}
+### COLUMN SET 3 -- ONE PLATFORM ONLY -- CONCORDANT eQTL
+eqtls1_1_conc <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           (!UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + CONCORDANT eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           (!UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + platform concordant eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           (!UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + platform concordant eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL +  platform concordant eQTL one platform",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+```
+
+```{r}
+### ALL CREDIBLE SETS -- ANNOTATED PAV/eQTL/MS-pQTL IN SOMASCAN ONLY 
+
+## Define count input
+cis_ss<-dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+  nrow()
+
+cis_ol<-dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE)%>%
+  nrow()
+
+### COLUMN SET 4 -- SOMASCAN PLATFORM ONLY -- PAV
+pav1_ss <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + PAV on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE) & 
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + PAV on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE) & 
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + PAV on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific cis-pQTL + PAV SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ss*100
+  )
+  )
+```
+
+
+
+```{r}
+### COLUMN SET 4 -- SOMASCAN PLATFORM ONLY -- eQTL
+eqtls1_ss <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + eQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) & 
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + eQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) & 
+           UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + eQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific cis-pQTL + eQTL SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ss*100
+  )
+  )
+```
+
+
+```{r}
+### COLUMN SET 4 -- SOMASCAN PLATFORM ONLY -- CONCORDANT eQTL
+eqtls1_ss_conc <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + CONCORDANT eQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) & 
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + platform concordant eQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) & 
+           UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + platform concordant eQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific cis-pQTL +  platform concordant eQTL SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ss*100
+  )
+  )
+```
+
+```{r}
+### COLUMN SET 4 -- SOMASCAN PLATFORM ONLY -- MS-pQTL
+mspqtl1_ss <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_MS_pQTL_on_Soma == TRUE & 
+              UniProt_associates_with_MS_pQTL_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MS pQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_MS_pQTL_on_Soma == TRUE) & 
+            UniProt_associates_with_MS_pQTL_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + MS pQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_MS_pQTL_on_Soma == TRUE) & 
+           UniProt_associates_with_MS_pQTL_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + MS pQTL on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_MS_pQTL_on_Soma == TRUE & 
+            UniProt_associates_with_MS_pQTL_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific cis-pQTL +  MS pQTL SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ss*100
+  )
+  )
+```
+```{r}
+### COLUMN SET 4 -- SOMASCAN PLATFORM ONLY -- MS-PAV
+mspav1_ss <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_MS_PAV_on_Soma == TRUE & 
+              UniProt_associates_with_MS_PAV_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MS PAV on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_MS_PAV_on_Soma == TRUE) & 
+            UniProt_associates_with_MS_PAV_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + MS PAV on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_MS_PAV_on_Soma == TRUE) & 
+           UniProt_associates_with_MS_PAV_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + MS PAV on SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_MS_PAV_on_Soma == TRUE & 
+            UniProt_associates_with_MS_PAV_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific cis-pQTL +  MS PAV SomaScan only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ss*100
+  )
+  )
+```
+
+
+
+```{r}
+### COLUMN SET 4 -- OLINK PLATFORM ONLY -- PAVs
+pav1_ol<- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE &  UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink== TRUE & 
+              UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + PAV on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + PAV on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_conc*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + PAV on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_disc*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink == TRUE & 
+            UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "Olink specific cis-pQTL + PAV Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ol*100
+  )
+  )
+
+pav1_ol
+```
+
+```{r}
+### COLUMN SET 4 -- OLINK PLATFORM ONLY -- eQTL
+eqtls1_ol<- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE & 
+              UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + eQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + eQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + eQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE & 
+            UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "Olink specific cis-pQTL + eQTL Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ol*100
+  )
+  )
+
+eqtls1_ol
+```
+
+
+```{r}
+### COLUMN SET 4 -- OLINK PLATFORM ONLY -- CONCORDANT eQTL
+eqtls1_ol_conc <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE & 
+              UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + CONCORDANT eQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + platform concordant eQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + platform concordant eQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE & 
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "Olink specific cis-pQTL +  platform concordant eQTL Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ol*100
+  )
+  )
+
+eqtls1_ol_conc
+```
+
+```{r}
+### COLUMN SET 4 -- OLINK PLATFORM ONLY -- eQTL
+mspqtl1_ol<- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_MS_pQTL_on_Olink == TRUE & 
+              UniProt_associates_with_MS_pQTL_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MS-pQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_MS_pQTL_on_Olink == TRUE) & 
+            UniProt_associates_with_MS_pQTL_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + MS-pQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_MS_pQTL_on_Olink == TRUE) & 
+           UniProt_associates_with_MS_pQTL_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + MS-pQTL on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_MS_pQTL_on_Olink == TRUE & 
+            UniProt_associates_with_MS_pQTL_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "Olink specific cis-pQTL + MS-pQTL Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ol*100
+  )
+  )
+
+mspqtl1_ol
+```
+```{r}
+### COLUMN SET 4 -- OLINK PLATFORM ONLY -- MS. PAV
+mspav1_ol<- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_MS_PAV_on_Olink == TRUE & 
+              UniProt_associates_with_MS_PAV_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + MS-PAV on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_MS_PAV_on_Olink == TRUE) & 
+            UniProt_associates_with_MS_PAV_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + MS-PAV on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_MS_PAV_on_Olink == TRUE) & 
+           UniProt_associates_with_MS_PAV_on_Soma == FALSE) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + MS-PAV on Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_MS_PAV_on_Olink == TRUE & 
+            UniProt_associates_with_MS_PAV_on_Soma == FALSE)) %>%
+  summarise(
+    Condition = "Olink specific cis-pQTL + MS-PAV Olink only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_ol*100
+  )
+  )
+
+mspav1_ol
+```
+
+```{r}
+### COLUMN SET 3 -- ONE PLATFORM ONLY -- DISCORDANT eQTL
+eqtls1_1_disc <- bind_rows(
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & 
+              UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & 
+              UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) &
+           
+           !(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+              UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_has_cis_pQTL_on_Olink == TRUE & 
+               UniProt_associates_with_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE & 
+               UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "UniProt_has_cis_pQTL_ on both platforms + DISCORDANT eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_concordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           (!UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "UniProt_has platform-concordant cis-pQTL + platform DISCORDANT eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma==TRUE & UniProt_has_cis_pQTL_on_Olink==TRUE) &
+           UniProt_has_platform_discordant_cis_pQTL == TRUE  &
+           (UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) |
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE) & 
+           (!UniProt_has_cis_pQTL_on_Soma == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE & 
+              UniProt_has_cis_pQTL_on_Olink == TRUE & UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "UniProt_has platform-discordant cis-pQTL + platform DISCORDANT eQTL on one platform only",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_both*100
+  ),
+    
+    dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE &
+          UniProt_associates_with_CONCORDANT_GTEx_eQTL_for_Protein_Encoding_Gene_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific cis-pQTL +  platform DISCORDANT eQTL one platform",
+    N = n_distinct(UniProt),
+    Percent = n_distinct(UniProt)/cis_spec*100
+  )
+  )
+
+eqtls1_1_disc
+```
+
+

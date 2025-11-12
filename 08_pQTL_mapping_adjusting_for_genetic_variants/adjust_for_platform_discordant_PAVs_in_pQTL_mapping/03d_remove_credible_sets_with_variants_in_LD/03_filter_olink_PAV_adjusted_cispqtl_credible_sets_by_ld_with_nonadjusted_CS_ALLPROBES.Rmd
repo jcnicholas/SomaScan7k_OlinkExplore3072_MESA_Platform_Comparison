@@ -1,0 +1,71 @@
+---
+title: "filter_cis_pQTL_credible_sets_by_ld"
+author: "J Nicholas"
+date: "2024-10-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+file_path="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/olink3k/cis_nominal_credible_sets/formatted_results"
+
+output_file_path="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/olink3k/cis_nominal_credible_sets/formatted_results/"
+
+credible_sets<-read.delim(paste0(file_path, '/mesa.olink3k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt'))
+
+new_credible_sets<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+ld_data<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/ld_info/matrices/mesa_cispqtl_ld_results_n1889.ld.gz')
+```
+
+
+```{r}
+credible_sets$variant_id_plink<-credible_sets$variant_id
+new_credible_sets$variant_id_plink<-new_credible_sets$variant_id
+
+# Apply gsub to remove 'chr' and replace ':' with '_'
+credible_sets$variant_id_plink <- gsub("^chr", "", credible_sets$variant_id_plink)  # Remove 'chr'
+credible_sets$variant_id_plink <- gsub(":", "_", credible_sets$variant_id_plink)    # Replace ':' with '_'
+
+# Apply gsub to remove 'chr' and replace ':' with '_'
+new_credible_sets$variant_id_plink <- gsub("^chr", "", new_credible_sets$variant_id_plink)  # Remove 'chr'
+new_credible_sets$variant_id_plink <- gsub(":", "_", new_credible_sets$variant_id_plink)    # Replace ':' with '_'
+
+ld_data_high <- ld_data %>%
+  filter(R2 > 0.1) %>%
+  select(SNP_A, SNP_B, R2)
+```
+
+
+
+```{r}
+cs_in_ld<-full_join(test, ld_data, by=c("variant_id_plink_pre"="SNP_A", "variant_id_plink_pos"="SNP_B"))%>%
+  group_by(cs_id_pre, cs_id_pos)%>%
+  filter(any(R2>0.1))%>%
+  filter(!variant_id_pre==variant_id_pos)%>%
+  ungroup()%>%
+  distinct(cs_id_pre, cs_id_pos, variant_id_pre, variant_id_pos, R2, OlinkID, Entrez.Gene.Name_pre)
+
+cs_in_ld%>%distinct(cs_id_pre, cs_id_pos, Entrez.Gene.Name_pre, .keep_all = T)
+
+new_credible_sets_filtered<-new_credible_sets%>%filter(!cs_id %in% cs_in_ld$cs_id_pos)
+```
+
+
+
+```{r}
+write.table(new_credible_sets_filtered, 
+             paste0(output_file_path, '/mesa.olink3k.allchr.p5e-08.significant.cis.PAV.adj.susie.credible.sets.REMOVED.CS.IN.LD.WITH.PRE.ADJ.CS.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

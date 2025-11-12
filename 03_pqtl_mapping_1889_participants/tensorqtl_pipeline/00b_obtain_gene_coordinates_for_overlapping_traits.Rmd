@@ -1,0 +1,190 @@
+---
+title: "generate_overlapping_trait_key"
+author: "J Nicholas"
+date: "2024-04-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(readxl)
+library(stringr)
+```
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# SomaScan key
+soma_key<-read_xlsx('/proj/raffieldlab/projects/MESA/SomaScan/UCSF-Ganz-MESA  - Clinical and SomaScan Data-selected/SomaScan_v4.1_7K_Annotated Content.XLSX', skip=8)
+
+# Olink key
+olink_key<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/olink3k/MESAOlink3k_proteinKeys_03292023.csv.gz',sep=",")
+
+# Genomic coordinates -- GENCODE
+gene_coords<-read.delim('/proj/raffieldlab/users/jnichol/database_downloads/gencode/formatted_gencode_annotation_hg38_downloaded_04252024.txt')
+
+# Genomic coordinates -- Refseq database (as backup for genes with no names in GENCODE)
+refseq_gene_coords<-read.delim('/proj/raffieldlab/users/jnichol/database_downloads/refseq/06052023/formatted_refseq_gene_annotations_hg38_downloaded_06052023.txt')
+```
+
+```{r}
+##########################
+## Format SomaScan Key ##
+##########################
+
+# Add 'seq' string to beginning of ID
+soma_key$SeqId<-gsub('.*^', 'seq.', soma_key$SeqId) 
+
+# Formatting seqids in key so that it matches what's in data column names
+soma_key<-soma_key %>% mutate_at('SeqId', str_replace,'-', '.') #replace '-' with '.'
+
+# Filter SomaScan proteins down to human proteins 
+soma_key<-soma_key%>%filter(Organism=="Human")
+
+# Select columns of interest from the SomaScan key
+soma_key<-soma_key%>%select(`SeqId`,`SomaId`,`Target Name`,`Target Full Name`,`UniProt ID`,`Organism`,`Entrez Gene Name`,`Entrez Gene ID`,`Ensembl Gene ID`)
+
+
+colnames(soma_key)[colnames(soma_key) == 'SeqId'] <- 'SeqId_Soma'
+colnames(soma_key)[colnames(soma_key) == 'Target Name'] <- 'Target_Name_Soma'
+colnames(soma_key)[colnames(soma_key) == 'Target Full Name'] <- 'Target_Full_Name_Soma'
+colnames(soma_key)[colnames(soma_key) == 'UniProt ID'] <- 'UniProt'
+
+
+##########################
+## Format Olink Key ##
+##########################
+
+colnames(olink_key)[colnames(olink_key) == 'Assay'] <- 'Assay_Olink'
+colnames(olink_key)[colnames(olink_key) == 'Panel'] <- 'Panel_Olink'
+olink_key #2,941 rows
+
+
+############################
+## Get overlapping traits ##
+############################
+
+key<-merge(soma_key,olink_key, by="UniProt") #2708 rows
+length(unique(key$UniProt)) #n=2157
+key<-key%>%select(UniProt,SeqId_Soma,OlinkID,`Entrez Gene Name`,`Entrez Gene ID`,`Ensembl Gene ID`,everything())
+
+key
+```
+
+```{r}
+#### FORMAT GENE NAMES TO MERGE WITH GENCODE KEY ####
+
+## Currently, the key lists multiple Ensembl genes in one column. Here, I split up Ensembl Gene IDs so each one is in their own column. 
+
+# Find the maximum number of occurrences of "|" -- the delimiter used to separate gene names 
+max_occurrences <- max(sapply(strsplit(key$`Ensembl Gene ID`, "\\|"), length))
+
+# Generate column names for new Ensembl Ids
+column_names <- c(paste0("gene_id_", 1:(max_occurrences - 1)))
+
+# Separate the column into the determined number of parts
+key <- tidyr::separate(key, `Ensembl Gene ID`, into = column_names, sep = "\\|", remove = FALSE) # Warning expected bc not all rows have the same number of Ensembl Gene IDs 
+
+# Now, I build a column that contains the Ensembl gene ID or Entrez Gene ID found in the GENCODE download. 
+## (there are often multiple gene IDs for the same gene, not all of these IDs are listed in GENCODE, but all correspond to the same general name (example ENSG00000275404 and ENSG00000187116 both correspond to LILRA5). To get the most possible matches between Soma/Olink gene names and the gene names listed in the key in one merge, I am making a column that checks for which gene ID is listed in the reference database and pastes that gene ID.)
+
+# Create an empty vector to store the gene_id_ensembl values
+key$gene_id_for_merge <- NA_character_
+
+# Iterate over each row in the key 
+for (i in 1:nrow(key)) {
+  # Iterate over each column starting with "gene_id_"
+  for (col in grep("^gene_id_", names(key), value = TRUE)) {
+    # Check if the gene_id in the current column matches any Ensembl_ID in gene_coords (the GENCODE referenece)
+    if (key[i, col] %in% gene_coords$Ensembl_ID) {
+      # If a match is found, assign the value of the current column to gene_id_for_merge
+      key[i, "gene_id_for_merge"] <- key[i, col]
+      # Break out of the inner loop once we find the first match
+      break
+    }
+  }
+}
+
+# If none of the Ensembl gene names listed in the key were present in GENCODE, add the Entrez gene name to the merge column
+key$gene_id_for_merge<-ifelse(is.na(key$gene_id_for_merge),
+                              key$`Entrez Gene Name`, 
+                              key$gene_id_for_merge)
+
+```
+
+
+```{r}
+#### MERGE IN GENCODE COORDINATES ####
+
+# Merge the key with GENCODE reference by Ensembl ID
+key1<-merge(key, gene_coords,by.x='gene_id_for_merge', by.y="Ensembl_ID")
+key1$gene_type<-NULL
+
+# Merge the key with GENCODE reference by Entrez Gene ID
+key2<-merge(key, gene_coords,by.x='gene_id_for_merge', by.y="gene_type")
+key2$Ensembl_ID<-NULL
+
+# Combine data from the two merges
+key_with_coordinates1<-rbind(key1, key2)
+
+# Filter to proteins/genes that did not match to Ensembl genes or Entrez genes
+genes_for_refseq<-key%>%filter(!UniProt %in% key_with_coordinates1$UniProt) # 3 proteins not mapping to a Gencode 
+
+# For proteins / genes that did not match to Ensembl genes or Entrez genes, merge in RefSeq gene coordinates
+key_with_coordinates2<-merge(genes_for_refseq, refseq_gene_coords, by.x="Entrez Gene Name", by.y="gene_name")
+
+# Get rid of extra characters in the chr column for two genes in refseq 
+key_with_coordinates2<-tidyr::separate(data = key_with_coordinates2, col = chr, into = c("chr", "everything", "else"), sep = "\\_")
+
+# Format both keys
+key_with_coordinates1<-key_with_coordinates1%>%select(UniProt, SeqId_Soma, OlinkID, `Ensembl Gene ID`, `Entrez Gene Name`, `Entrez Gene ID`, 
+                                                    SomaId, Target_Name_Soma, Target_Full_Name_Soma, 
+                                                    Assay_Olink, Panel_Olink, 
+                                                    chr, start, end, strand)
+
+key_with_coordinates2<-key_with_coordinates2%>%select(UniProt, SeqId_Soma, OlinkID, `Ensembl Gene ID`, `Entrez Gene Name`, `Entrez Gene ID`, 
+                                                    SomaId, Target_Name_Soma, Target_Full_Name_Soma, 
+                                                    Assay_Olink, Panel_Olink, 
+                                                    chr, start, end, strand)
+
+
+# Bind both keys back together
+key<-rbind(key_with_coordinates1, key_with_coordinates2)
+
+# Generate TSS coordinates
+key$start_tss<-ifelse(key$strand=='+', paste(key$start), paste(key$end))
+key$end_tss<-ifelse(key$strand=='+', 1+(key$start), 1+key$end)
+
+key%>%filter(is.na(chr)) #0
+```
+
+3 Phenotypes not in Ensembl
+~~ somascan ~~
+seq.22398.5_ANP32C
+seq.7773.20_KIR2DL2
+seq.6391.52_LILRA3
+
+~~ olink ~~
+OID30203_ANP32C
+OID31431_KIR2DL2
+OID30376_LILRA3
+
+
+chr19_KI270938v1_alt
+chr19_GL000209v2_alt
+
+```{r}
+write.table(key, 
+              file = paste0(out_dir,'/mesa_soma7k_olink3k_key_n2157proteins.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+
+

@@ -1,0 +1,102 @@
+---
+title: "cispQTL_by_protein_class"
+author: "J Nicholas"
+date: "2024-12-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(ggplot2)
+library(forcats)
+
+```
+```{r}
+hpa<-read.delim('/proj/raffieldlab/users/jnichol/database_downloads/hpa/proteinatlas.tsv')
+
+pqtl<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/summary_tables_for_manuscript/all_probes/mesa_soma7k_olink3k_key_per_probe_ALL_PROBES.txt')
+
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_by_protein_class"
+```
+
+
+
+```{r}
+# Split by `;` to get individual tissue:value pairs
+hpa_long <- hpa %>%
+  mutate(id = row_number()) %>%
+  separate_rows(Biological.process, sep = ",") %>%
+  separate(Biological.process, into = c("process1", "process2"), sep = ",", extra = "merge") %>%
+  mutate(
+    process1 = str_trim(process1),
+    process2 = as.numeric(str_trim(process2))
+  )
+
+hpa_long <- hpa_long %>%
+  group_by(Uniprot) %>%
+  slice_max(order_by = process1, n = 1, with_ties = FALSE) %>%
+  ungroup()
+
+# Result: each row has gene, tissue, and expression
+hpa_long<-hpa_long%>%
+  dplyr::select(Uniprot, process1)
+
+prot_by_fxn<-left_join(pqtl, hpa_long, by=c("UniProt"="Uniprot"))
+
+prot_by_fxn<-prot_by_fxn%>%filter(!is.na(process1) & !process1=="")
+```
+
+```{r}
+# Step 1: Filter and categorize
+prot_by_fxn <- prot_by_fxn %>%
+  filter(!is.na(process1) & process1 != "") %>%
+  mutate(platform_cispQTL_category = case_when(
+    SeqID_has_platform_discordant_cispQTL == TRUE & OlinkID_has_platform_discordant_cispQTL == TRUE ~ "Discordant cis-pQTL",
+    SeqID_has_platform_concordant_cispQTL == TRUE & OlinkID_has_platform_concordant_cispQTL == TRUE ~ "Concordant cis-pQTL",
+    SeqID_has_cispQTL == TRUE & OlinkID_has_cispQTL == FALSE ~ "cis-pQTL Soma Only",
+    SeqID_has_cispQTL == FALSE & OlinkID_has_cispQTL == TRUE ~ "cis-pQTL Olink Only",
+    TRUE ~ "Other"
+  )) %>%
+  filter(platform_cispQTL_category != "Other")  # Remove ambiguous cases
+
+# Step 2: Count proteins per class and category
+plot_data <- prot_by_fxn %>%
+  group_by(process1, platform_cispQTL_category) %>%
+  summarise(n = n(), .groups = "drop")
+
+# Optional: reorder for plotting
+plot_data <- plot_data %>%
+  group_by(process1) %>%
+  mutate(total_n = sum(n)) %>%
+  ungroup() %>%
+  mutate(process1 = fct_reorder(process1, total_n))
+
+# Step 3: Plot stacked bar chart
+p<-ggplot(plot_data, aes(x = process1, y = n, fill = platform_cispQTL_category)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  scale_fill_manual(values = c(
+  "Concordant cis-pQTL" = "forestgreen",
+  "Discordant cis-pQTL" = "darkorange",
+  "cis-pQTL Soma Only" = "dodgerblue",
+  "cis-pQTL Olink Only" = "purple"
+)) + 
+  labs(
+    x = "Biological Process",
+    y = "Number of Proteins",
+    fill = "cis-pQTL",
+    title = "Protein Counts by Class and cis-pQTL Pattern"
+  ) +
+  theme_bw(base_size = 12) +
+  theme(axis.text.y = element_text(size = 8))
+
+```
+```{r}
+pdf(file = file.path(output_dir, "/pqtl_by_hpa_biological_function.pdf"), width = 7, height = 12)
+print(p)
+dev.off()
+```
+
+
+

@@ -1,0 +1,113 @@
+---
+title: "mesa_slides_histogram"
+author: "J Nicholas"
+date: "2024-05-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(ggplot2)
+```
+
+```{r}
+# Read in correlation coefficients using ANML-normalized at QC level data
+rho_qc <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_nonAMNLsoma7k_olink3k_pearson_correlation_by_probe_id_n1930_03202024.txt')
+
+# Read in correlation coefficients using ANML-normalized at samples level data
+rho_smp <- read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id_n1930_03202024.txt')
+
+
+rho_qc<-rho_qc%>%select(correlation)
+rho_smp<-rho_smp%>%select(correlation)
+
+# Adding a group column to each data frame
+rho_qc$group <- "SomaScan vs. Olink"
+rho_smp$group <- "SomaScan (ANML) vs. Olink"
+
+# Merging the data frames
+data <- rbind(rho_smp, rho_qc)
+```
+
+```{r}
+#### PLOT ANML - QC Normalized DATA #### 
+# Calculate median
+median_value <- median(rho_qc$correlation)
+
+# Plot histogram with median line
+ggplot(rho_qc, aes(x = correlation, fill = group)) +
+  geom_histogram(alpha = 0.5, position = "identity", bins = 75, color = "gray") +
+  scale_fill_manual(values = "#00BFC4") +
+  geom_vline(xintercept = median_value, color = "turquoise", linetype = "dashed", size = 0.5) +  # Add vertical line at median
+  labs(x = "Pearson's correlation",
+       y = "Frequency") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.line = element_line(color = "black")) +
+  expand_limits(x = c(-0.5, 1))+
+  expand_limits(y = c(0, 200))
+```
+```{r}
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/correlation/density_histogram/mesa_soma7k_olink3k_forcharge/mesa_soma7k_olink3k_anml_qc_only.pdf", width = 10, height = 8)  
+
+# Calculate median
+median_value <- median(rho_qc$correlation)
+
+# Plot histogram with median line
+ggplot(rho_qc, aes(x = correlation, fill = group)) +
+  geom_histogram(alpha = 0.5, position = "identity", bins = 75, color = "gray") +
+  scale_fill_manual(values = "#00BFC4") +
+  geom_vline(xintercept = median_value, color = "turquoise", linetype = "dashed", size = 0.5) +  # Add vertical line at median
+  labs(x = "Pearson's correlation",
+       y = "Count") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        axis.line = element_line(color = "black"),
+        axis.title = element_text(size = 18),  # Increase size of axis titles
+        axis.text = element_text(size = 16),   # Increase size of axis text
+        legend.text = element_text(size = 20), # Increase size of legend text
+        legend.title = element_blank(),        # Remove the "group" title over the legend
+        legend.position = c(0.8, 0.8),          # Position the legend over the plot
+        plot.margin = margin(10, 10, 10, 10)    # Increase margins to ensure the legend is not cut off
+        ) +
+  expand_limits(x = c(-0.5, 1)) +
+  expand_limits(y = c(0, 200))
+
+dev.off()
+```
+
+```{r}
+#### PLOT ANML - SAMPLE Normalized DATA #### 
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/correlation/density_histogram/mesa_soma7k_olink3k_forcharge/mesa_soma7k_olink3k_anml_samples.pdf", width = 10, height = 8)  
+
+# Calculate medians
+median_value1 <- median(rho_qc$correlation)
+median_value2 <- median(rho_smp$correlation)
+
+# Plot histogram with median lines
+ggplot(data, aes(x = correlation, fill = group)) +
+  geom_histogram(alpha = 0.5, position = "identity", bins = 75, color = "gray") +
+  labs(x = "Pearson's correlation",
+       y = "Count") +
+  geom_vline(xintercept = median_value1, color = "turquoise", linetype = "dashed", size = 0.5) +  # Add vertical line at median 1
+  geom_vline(xintercept = median_value2, color = "salmon", linetype = "dashed", size = 0.5) +    # Add vertical line at median 2
+  theme_minimal() +
+  theme(panel.grid = element_blank(),      # Remove background grid lines
+        axis.line = element_line(color = "black"),  # Add x and y axis lines
+        axis.title = element_text(size = 18),   # Increase size of axis titles
+        axis.text = element_text(size = 16),    # Increase size of axis text
+        legend.text = element_text(size = 20),  # Increase size of legend text
+        legend.title = element_blank(),         # Remove the "group" title over the legend
+        legend.position = c(0.8, 0.8),           # Position the legend over the plot
+        plot.margin = margin(10, 10, 10, 10)    # Increase margins to ensure the legend is not cut off
+        ) +
+  expand_limits(x = c(-0.5, 1)) +
+  expand_limits(y = c(0, 200))
+
+dev.off()
+```
+

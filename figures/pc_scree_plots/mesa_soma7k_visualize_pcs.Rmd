@@ -1,0 +1,63 @@
+---
+title: "mesa_soma7k_visualize_pcs"
+author: "J Nicholas"
+date: "2024-07-07"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(factoextra)
+```
+
+```{r}
+#read in inverse normal transformed proteomic measures
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/traits_and_covariates/tensorqtl_pipeline_april2024/soma7k/MESA_soma7k_exam1_INVN.txt')
+
+# Get rid of extra covariates.
+dat<-dat%>%select(NWDID,starts_with("seq"))
+
+# Make indivual's NWDIDs row names
+dat2 <- dat[,-1] # Subset data except for column 1. 
+rownames(dat2) <- dat[,1] # Make column 1 of the data the row names of subsetted dataframe.
+
+# Perform PCA using prcomp()
+pca_result <- prcomp(dat2, scale. = TRUE)
+
+# Extract the PC scores for each individual
+pc_values <- pca_result$x
+pc_values<-as.data.frame(pc_values)
+pc_values
+
+# Define the PDF output with dimensions in inches
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/protein_pc_scree_plots/mesa_soma7k_screeplot_var_explained.pdf", width = 12, height = 6)
+
+# Create the scree plot with increased font sizes
+fviz_eig(pca_result, addlabels = TRUE, ylim = c(0, 30), labelsize = 20) +  # Increase label size above bars
+  labs(x = "Principal Components", y = "Percentage of Explained Variance") +
+  theme_minimal() +
+  theme(
+    text = element_text(size = 20),         # Set base text size for scaling
+    plot.title = element_blank(),           # Remove the title
+    axis.title = element_text(size = 24),   # Increase axis title size
+    axis.text = element_text(size = 20),    # Increase axis text size
+    legend.text = element_text(size = 20),  # Increase legend text size if present
+    legend.title = element_text(size = 20)  # Increase legend title size if present
+  )
+
+# Close the PDF device
+dev.off()
+```
+
+```{r}
+# Calculate the proportion of variance explained by each principal component
+variance_explained <- pca_result$sdev^2 / sum(pca_result$sdev^2)
+
+# Create a cumulative variance plot
+plot(cumsum(variance_explained), xlab = "Number of Principal Components",
+     ylab = "Cumulative Variance Explained", type = "b")
+```
+```
+

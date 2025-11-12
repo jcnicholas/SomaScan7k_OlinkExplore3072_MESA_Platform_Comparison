@@ -1,0 +1,245 @@
+---
+title: "correlation_compared_to_prior_studies"
+output: html_document
+date: "2025-07-08"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+
+```
+
+```{r}
+output_dir<-"/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/scatterplot_correlation_compared_to_prior_studies"
+  
+df<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/summary_tables_for_manuscript/all_probes/mesa_soma7k_olink3k_key_per_probe_ALL_PROBES.txt')
+
+df<-df%>%dplyr::select(UniProt, Target.Name, SeqId, OlinkID, rho_all_SMP, rho_all_nonSMP, 
+             deCODE_Spearman_Correlation_SMP, 
+             Fenland_Spearman_Correlation_Normalized,
+             JHS_Spearman_Correlation_Normalized, 
+             ARIC_Spearman_Correlation)
+```
+```{r}
+# Split each correlation column into its own long-format dataframe
+decode_long <- df %>%
+  dplyr::select(UniProt, SeqId, OlinkID, rho_all_SMP, deCODE_Spearman_Correlation_SMP, Target.Name) %>%
+  separate_rows(deCODE_Spearman_Correlation_SMP, sep = ",") %>%
+  mutate(deCODE_Spearman_Correlation_SMP = as.numeric(deCODE_Spearman_Correlation_SMP))
+
+fenland_long <- df %>%
+  dplyr::select(UniProt, Target.Name, SeqId, OlinkID, rho_all_SMP, Fenland_Spearman_Correlation_Normalized, Target.Name) 
+
+jhs_long <- df %>%
+  dplyr::select(UniProt, Target.Name, SeqId, OlinkID, rho_all_SMP, JHS_Spearman_Correlation_Normalized, Target.Name) %>%
+  separate_rows(JHS_Spearman_Correlation_Normalized, sep = ",") %>%
+  mutate(JHS_Spearman_Correlation_Normalized = as.numeric(JHS_Spearman_Correlation_Normalized))
+
+aric_long <- df %>%
+  dplyr::select(UniProt, Target.Name, SeqId, OlinkID, rho_all_SMP, ARIC_Spearman_Correlation, Target.Name) %>%
+  separate_rows(ARIC_Spearman_Correlation, sep = ",") %>%
+  mutate(ARIC_Spearman_Correlation = as.numeric(ARIC_Spearman_Correlation))
+```
+```{r}
+library(ggrepel)
+
+label_outliers <- function(df, xvar, yvar, labelvar, top_n = 10) {
+  df %>%
+    mutate(resid = abs(.data[[yvar]] - .data[[xvar]])) %>%
+    slice_max(resid, n = top_n) %>%
+    dplyr::select(all_of(c(xvar, yvar, labelvar)))
+}
+
+
+# Select top outliers for labeling
+decode_labels <- label_outliers(decode_long, "rho_all_SMP", "deCODE_Spearman_Correlation_SMP", "Target.Name")
+fenland_labels <- label_outliers(fenland_long, "rho_all_SMP", "Fenland_Spearman_Correlation_Normalized", "Target.Name")
+jhs_labels <- label_outliers(jhs_long, "rho_all_SMP", "JHS_Spearman_Correlation_Normalized", "Target.Name")
+aric_labels <- label_outliers(aric_long, "rho_all_SMP", "ARIC_Spearman_Correlation", "Target.Name")
+
+
+
+# Base theme
+plot_theme <- theme_minimal(base_size = 18) +
+  theme(
+    panel.grid = element_blank(),
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),
+    axis.text  = element_text(size = 16),
+    plot.title = element_text(size = 22, face = "bold", hjust = 0.5),
+    plot.margin = margin(t = 28, r = 60, b = 32, l = 60)  # <-- bigger margins
+  )
+
+
+p_decode <- ggplot(decode_long, aes(x = rho_all_SMP, y = deCODE_Spearman_Correlation_SMP)) +
+  geom_point(alpha = 0.6) +
+  geom_text_repel(
+    data = decode_labels,
+    aes(label = Target.Name),
+    size = 4.5,
+    max.overlaps = Inf,
+    box.padding = 0.6,
+    point.padding = 0.5,
+    force = 2,
+    segment.curvature = -0.1,
+    segment.ncp = 3,
+    segment.angle = 20
+) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "deCODE vs. MESA",
+    x = "MESA Pearson Correlation",
+    y = "deCODE Spearman Correlation"
+  ) +
+  plot_theme
+
+
+p_fenland <- ggplot(fenland_long, aes(x = rho_all_SMP, y = Fenland_Spearman_Correlation_Normalized)) +
+  geom_point(alpha = 0.6) +
+  geom_text_repel(
+  data = fenland_labels,
+  aes(label = Target.Name),
+  size = 4.5,
+  max.overlaps = Inf,
+  box.padding = 0.6,
+  point.padding = 0.5,
+  force = 2,
+  segment.curvature = -0.1,
+  segment.ncp = 3,
+  segment.angle = 20
+) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(title = "Fenland vs. MESA", 
+       x = "MESA Pearson Correlation", 
+       y = "Fenland Spearman Correlation") +
+  plot_theme
+
+p_jhs <- ggplot(jhs_long, aes(x = rho_all_SMP, y = JHS_Spearman_Correlation_Normalized)) +
+  geom_point(alpha = 0.6) +
+  geom_text_repel(
+  data = jhs_labels,
+  aes(label = Target.Name),
+  size = 4.5,
+  max.overlaps = Inf,
+  box.padding = 0.6,
+  point.padding = 0.5,
+  force = 2,
+  segment.curvature = -0.1,
+  segment.ncp = 3,
+  segment.angle = 20
+) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(title = "JHS vs. MESA", 
+       x = "MESA Pearson Correlation", 
+       y = "JHS Spearman Correlation") +
+  plot_theme
+
+p_aric <- ggplot(aric_long, aes(x = rho_all_SMP, y = ARIC_Spearman_Correlation)) +
+  geom_point(alpha = 0.6) +
+  geom_text_repel(data = aric_labels, aes(label = Target.Name), size = 4) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "ARIC vs. MESA",
+    x = "MESA Pearson Correlation",
+    y = "ARIC Spearman Correlation"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    panel.grid = element_blank(),
+    axis.line = element_line(color = "black"),
+    plot.margin = margin(t = 20, r = 40, b = 40, l = 40) # extra padding
+  ) +
+  plot_theme
+
+cor_decode <- cor(decode_long$rho_all_SMP,
+                   decode_long$deCODE_Spearman_Correlation_SMP,
+                   use = "complete.obs", method = "pearson")
+
+cor_fenland <- cor(fenland_long$rho_all_SMP,
+                   fenland_long$Fenland_Spearman_Correlation_Normalized,
+                   use = "complete.obs", method = "pearson")
+
+cor_jhs <- cor(jhs_long$rho_all_SMP,
+               jhs_long$JHS_Spearman_Correlation_Normalized,
+               use = "complete.obs", method = "pearson")
+
+cor_aric <- cor(aric_long$rho_all_SMP,
+                aric_long$ARIC_Spearman_Correlation,
+                use = "complete.obs", method = "pearson")
+
+# adding annotation to each plot
+
+# counts of distinct UniProt with non-MESA y present
+n_decode  <- decode_long  |> dplyr::filter(!is.na(deCODE_Spearman_Correlation_SMP)) |> dplyr::distinct(UniProt) |> nrow()
+n_fenland <- fenland_long |> dplyr::filter(!is.na(Fenland_Spearman_Correlation_Normalized)) |> dplyr::distinct(UniProt) |> nrow()
+n_jhs     <- jhs_long     |> dplyr::filter(!is.na(JHS_Spearman_Correlation_Normalized)) |> dplyr::distinct(UniProt) |> nrow()
+n_aric    <- aric_long    |> dplyr::filter(!is.na(ARIC_Spearman_Correlation)) |> dplyr::distinct(UniProt) |> nrow()
+
+
+# Theme tweak so captions show nicely below the plot
+plot_theme <- theme_minimal(base_size = 18) +
+  theme(
+    panel.grid = element_blank(),
+    axis.line = element_line(color = "black"),
+    axis.title = element_text(size = 20),
+    axis.text  = element_text(size = 16),
+    plot.title = element_text(size = 22, face = "bold", hjust = 0.5),
+    plot.caption = element_text(size = 16, hjust = 0, margin = margin(t = 8)), # bigger captions
+    plot.margin = margin(t = 28, r = 60, b = 50, l = 60)
+  )
+
+
+# helper to add caption "r = ...; n = ..."
+add_stats_caption <- function(p, r, n, size = 20, hjust = 0.5) {
+  p +
+    labs(caption = sprintf("r = %.2f; n proteins = %d", r, n)) +
+    theme(plot.caption = element_text(size = size, hjust = hjust,
+                                      margin = margin(t = 8)))
+}
+
+
+# Apply to each plot 
+p_decode  <- add_stats_caption(p_decode,  cor_decode,  n_decode)
+p_fenland <- add_stats_caption(p_fenland, cor_fenland, n_fenland)
+p_jhs     <- add_stats_caption(p_jhs,     cor_jhs,     n_jhs)
+p_aric    <- add_stats_caption(p_aric,    cor_aric,    n_aric)
+
+# Same axis limits and ticks for all plots
+common_scales <- list(
+  scale_x_continuous(limits = c(-1, 1), breaks = seq(-1, 1, by = 0.5),
+                     expand = expansion(mult = c(0.02, 0.02))),
+  scale_y_continuous(limits = c(-1, 1), breaks = seq(-1, 1, by = 0.5),
+                     expand = expansion(mult = c(0.02, 0.02)))
+)
+
+# Add to each plot (after geoms/theme)
+p_decode  <- p_decode  + common_scales
+p_fenland <- p_fenland + common_scales
+p_jhs     <- p_jhs     + common_scales
+p_aric    <- p_aric    + common_scales
+
+
+```
+```{r}
+# Save each plot
+pdf(file = file.path(output_dir, "/decode_plot_somav4_olink3k_n1514_eldjarn.pdf"), width = 7, height = 6)
+print(p_decode)
+dev.off()
+
+pdf(file = file.path(output_dir, "/fenland_plot_somav4_olink1069_n485_pietzner.pdf"), width = 7, height = 6)
+print(p_fenland)
+dev.off()
+
+pdf(file = file.path(output_dir, "/jhs_plot_soma1.3_olink_n568_katz.pdf"), width = 7, height = 6)
+print(p_jhs)
+dev.off()
+
+pdf(file = file.path(output_dir, "/aric_plot_somav4_olink3k_n427_rooney.pdf"), width = 7, height = 6)
+print(p_aric)
+dev.off()
+```

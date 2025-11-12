@@ -1,0 +1,100 @@
+---
+title: "plot_loci_vs_pcs_olink"
+output: html_document
+date: "2025-07-08"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+# Load required packages
+library(data.table)
+library(ggplot2)
+library(stringr)
+```
+```{r}
+# Set base directory
+base_dir <- "/work/users/j/n/jnichol/mesa_proteomics_test_impact_of_PCs_on_pQTL_discovery/olink3k"
+
+output_dir <- "/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/pqtl_by_pc"
+
+# Get list of all locus files
+locus_files <- list.files(path = base_dir, pattern = "mesa_olink3k_ProtPC\\d+_locus_file\\.txt$", 
+                          recursive = TRUE, full.names = TRUE)
+
+# Initialize result table
+results <- data.table(NumPCs = integer(), NumLoci = integer(), NumPhenotypes = integer())
+
+# Process each file
+for (file in locus_files) {
+  pcs <- as.integer(str_extract(file, "(?<=ProtPC)\\d+"))
+  dat <- fread(file, select = "PHENOTYPE")
+  
+  results <- rbind(results, data.table(
+    NumPCs = pcs,
+    NumLoci = nrow(dat),
+    NumPhenotypes = uniqueN(dat$PHENOTYPE)
+  ))
+}
+
+# Order results by number of PCs
+setorder(results, NumPCs)
+```
+
+
+```{r}
+## PLOT 1: loci vs PCs
+pdf(paste0(output_dir, "/olink_loci_vs_proteinPCs.pdf"), width = 4, height = 2)
+
+ggplot(results, aes(x = factor(NumPCs), y = NumLoci)) +
+  geom_bar(stat = "identity", fill = "lightblue") +
+  scale_x_discrete(breaks = function(x) x[as.numeric(x) %% 5 == 0]) +
+  scale_y_continuous(
+    limits = c(0, 900),
+    breaks = seq(0, 900, by = 100),    # ensure 900 appears
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    x = "Number of Protein PCs",
+    y = "Number of Independent Loci"
+  ) +
+  theme_minimal(base_size = 8) +
+  theme(
+    axis.text.x  = element_text(angle = 45, hjust = 1),
+    plot.margin  = margin(t = 5.5, r = 8, b = 14, l = 8)
+  )
+
+dev.off()
+
+
+
+
+## PLOT 2: phenotypes vs PCs
+pdf(paste0(output_dir, "/olink_phenotypes_vs_proteinPCs.pdf"), width = 4, height = 2)
+
+ggplot(results, aes(x = factor(NumPCs), y = NumPhenotypes)) +
+  geom_bar(stat = "identity", fill = "lightblue") +
+  scale_x_discrete(breaks = function(x) x[as.numeric(x) %% 5 == 0]) +
+  labs(
+    x = "Number of Protein PCs",
+    y = "Number of Unique Phenotypes"
+  ) +
+  expand_limits(y = 0) +
+  theme_minimal(base_size = 8) +
+  scale_y_continuous(
+    limits = c(0, 800),
+    breaks = seq(0, 800, by = 100),   # ensures 800 label is visible
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    x = "Number of Protein PCs",
+    y = "Number of Unique Phenotypes"
+  ) +
+  theme(
+    axis.text.x  = element_text(angle = 45, hjust = 1),
+    plot.margin  = margin(t = 5.5, r = 8, b = 14, l = 8)
+  )
+
+dev.off()
+
+```
+

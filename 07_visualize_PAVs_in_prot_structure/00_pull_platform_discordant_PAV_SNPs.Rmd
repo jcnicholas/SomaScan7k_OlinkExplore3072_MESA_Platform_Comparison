@@ -1,0 +1,22 @@
+---
+title: "make_list_of_platform_discordant_PAV_changes"
+author: "J Nicholas"
+date: "2024-12-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+pavs<-dat%>%filter(concordant=="FALSE" & (VEP_PAV_for_protein_encoding_gene==TRUE))
+
+dat%>%select(VEP_ensembl_Protein_position)
+pavs%>%select(UniProt, Entrez.Gene.Name, lead_soma, lead_olink, )
+```
+

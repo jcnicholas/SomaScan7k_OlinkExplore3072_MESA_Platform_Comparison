@@ -1,0 +1,91 @@
+---
+title: "01_calculate_olink_lod_from_negative_controls"
+author: "J Nicholas"
+date: "2024-09-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+Median Negative Controls(NC) + FIXED 3SD (NCs), where the median is calculated on all negative controls in the project (excluding warned)
+where fixed SD in Explore 3072 is based on the standard deviation of the negative controls during verification (20 replicates of negative controls) per analyte.  
+
+```{r}
+full_dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/lod/MESA Olink 3K Negative Controls 2024-9-29.csv.gz',sep=",")
+
+# Read in all exam 1 measures
+measures<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/olink3k/corrected_march2024/mesa_olink3k_exam1_mar2024_data_untransformed_formatted.txt')
+
+# Read in all exam 1 participants
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt')
+
+### Read in protein list
+proteins<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+
+# Create list of plates included in our analysis 
+
+# Filter down to sample IDs included in our analysis
+measures<-measures%>%filter(NWDID%in%participants$SAMPLE_ID)
+
+# Filter down to plate IDs included in our analysis
+measures$PlateID <- gsub("Plate_", "", measures$PlateID)
+
+# Filter negative control data to plates included in our analysis 
+dat<-full_dat%>%filter(Plate %in% measures$PlateID)
+
+length(unique(dat$Plate))
+
+# Look at how many modes of normalization included in this data 
+table(dat$Normalization) # Excluded, Plate control, Intensity
+
+dat<-dat %>%
+  filter(
+    !str_detect(Assay, "Amplification control") &
+    !str_detect(Assay, "Incubation control") &
+    !str_detect(Assay, "Extension control")
+  )
+
+
+# Generate counts of number of proteins measured per plate, and number of proteins measured per sample
+counts<-dat%>%group_by(SampleID, PlateID, Plate)%>%
+  mutate(Proteins_Measured_Per_Plate = n_distinct(OlinkID))%>%
+  ungroup()%>%
+  group_by(SampleID)%>%
+  mutate(Proteins_Measured_Per_Sample = n_distinct(OlinkID))%>%
+  ungroup()%>%
+  distinct(SampleID, PlateID, Plate, Assay, Proteins_Measured_Per_Sample, Proteins_Measured_Per_Plate)%>% 
+  arrange(SampleID, Proteins_Measured_Per_Sample, Proteins_Measured_Per_Plate)
+
+
+
+# Calculate Global LOD values for each OlinkID
+dat<-dat%>%group_by(OlinkID)%>%
+  mutate(Median=median(NPX))%>% # Calculate the Median of the negative controls for each analyte
+  mutate(SD_3=3*sd(NPX))%>%
+  mutate(LOD=Median+SD_3)%>%
+  ungroup()
+
+lod_global<-dat%>%distinct(OlinkID, LOD)
+
+lod_global<-lod_global%>%filter(!is.na(LOD))
+
+
+lod_global<-lod_global%>%filter(OlinkID %in% proteins$OlinkID)
+
+hist(lod_global$LOD)
+median(lod_global$LOD) 
+```
+```{r}
+write.table(lod_global, 
+             '/proj/raffieldlab/users/jnichol/proteomics/lod_analysis/mesa/results/olink_lod_values/mesa_olink3k_global_lod_external_controls_included_ANALYSIS_PLATES_ONLY.txt', 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+

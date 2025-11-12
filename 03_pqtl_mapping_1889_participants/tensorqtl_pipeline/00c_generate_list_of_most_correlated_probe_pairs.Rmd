@@ -1,0 +1,37 @@
+---
+title: "00c_list_of_probe_ids_to_keep"
+author: "J Nicholas"
+date: "2024-05-01"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+This script takes the results from correlation analyses (previously run) and filters to one probe per UniProt ID. 
+This will be used to filter result counts later on. 
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# Read in results from correlation analysis -- ANML, all probes -- updated run August 5 (even though file name doesn't reflect it) 
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt')
+
+# Select most correlated probe pairs by pair_rank column created in correlation analysis script
+dat1<-dat%>%filter(pair_rank==1)
+```
+
+
+```{r}
+# Write results to a file 
+write.table(dat1, 
+              file = paste0(out_dir, '/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

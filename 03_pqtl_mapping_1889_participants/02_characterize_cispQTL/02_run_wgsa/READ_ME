@@ -1,0 +1,32 @@
+Running WGSA095
+6/24/2024
+
+1. Update file paths in configuration file 
+
+2. Make sure java is loaded 
+module load java
+
+3. Navigate to directory with WGSA095.class file
+Currently: /work/users/j/n/jnichol
+
+4. Run the command to generate a shell script from the configuration file 
+java WGSA095 /proj/raffieldlab/users/jnichol/proteomics/scripts_for_manuscript1/03_pqtl_mapping_1889_participants/02_characterize_cispQTL/02_run_wgsa/configuration_file_WGSA095.txt -m 32 -t 4 -v hg38 -i tsv
+(where -m is memory, -t is time, -v is hg19 or hg38, -i is input file type (tab separated file vs. vcf)
+
+(you will have to type "Understand" after executing the script)
+
+5. Append slurm header to the top of the resulting .sh script, change mode of script to executable, and run it
+
+#!/bin/bash
+#SBATCH --job-name run_wgsa_cis_pqtl
+#SBATCH --ntasks=1
+#SBATCH --mem=32G
+#SBATCH --time=4-
+#SBATCH --mail-type=END
+#SBATCH --mail-user=jnicholas@unc.edu # send-to address
+#SBATCH --output=logs/run_wgsa_%j.log
+#SBATCH --error=logs/run_wgsa_%j.err
+
+chmod +x configuration_file_WGSA095.txt.sh
+
+sbatch configuration_file_WGSA095.txt.sh

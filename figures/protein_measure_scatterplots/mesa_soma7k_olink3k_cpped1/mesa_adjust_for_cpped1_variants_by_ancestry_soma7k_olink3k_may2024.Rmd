@@ -1,0 +1,633 @@
+---
+title: "mesa_adjust_for_pilra"
+author: "J Nicholas"
+date: "2024-05-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_somascan7k_exam1_INVN_AMNL_hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_with_IDs.txt')
+
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/inverse_normalized/MESA_olink3k_exam1_INVN_updated.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/ancestry_clusters/mesa_ancestry_and_race_all_participants_03182024.txt', header=F)
+
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates.txt')
+
+output_prefix="/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/protein_measure_scatterplots/cpped1/mesa_soma7k_olink3k_cpped1_4by4axes_for_slides"
+
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+
+# Specify seqID of interest
+seqID="seq.21108.5"
+  
+# Specify OID of interest
+OID="OID21053"
+
+# Specify SNP of interest (with X in front bc that's how R reads numeric cols in )
+snpID="XX16_12803721_G_T"
+
+# Read in file containing snp information 
+snp<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_discordant/16.12803721.G.T.raw', sep="")
+
+covar<-read.delim('/proj/raffieldlab/users/mgillman/data/MESA/phenotype/MESA_Exam1Main_n6429.txt')
+
+ancestry<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/participant_lists/mesa_soma7k_olink3k_exam1_prot_and_covariates_WGS_assigned_ancestry_n1886_03182024.txt')
+
+# Select data from each dataset
+soma<-soma%>%select(sidno, paste0(seqID))
+olink<-olink%>%select(sidno, paste0(OID))
+
+prot<-merge(soma, olink, by="sidno") #1,926
+
+# Merge protein data with participants to get NWDID (SAMPLE_ID) in 
+prot<-merge(prot, participants, by="sidno")
+
+prot$dbGaP_Subject_ID<-NULL
+
+prot<-prot%>%select(sidno, SAMPLE_ID, paste0(seqID), paste0(OID))
+
+# Merge protein data with ancestry data
+#prot<-merge(prot, ancestry, by.x="SAMPLE_ID", by.y="V2")
+prot<-prot%>%select(SAMPLE_ID, sidno, paste0(seqID), paste0(OID))
+
+colnames(snp)[7] <- sub(".{2}$", "", colnames(snp)[7])
+colnames(snp)[7] <- paste0("X", colnames(snp)[7])
+
+prot<-merge(prot, snp, by.x="SAMPLE_ID", by.y="IID")
+
+ancestry<-ancestry%>%select(SAMPLE_ID, Ancestry)
+
+prot<-left_join(prot, ancestry)
+
+prot<-left_join(prot, covar)
+
+prot
+```
+
+```{r}
+### ADJUST FOR PAV ###
+
+# Creating formula to run soma residual the formula function
+formula_str <- as.formula(paste(seqID, " ~ ", snpID))
+
+# Run linear model to generate residuals of seq.2652.15
+lm_result <- lm(formula_str, data = prot)
+prot$soma_residuals <- resid(lm_result)
+
+# Creating formula to run soma residual the formula function
+formula_str <- as.formula(paste(OID, " ~ ", snpID))
+
+# Run linear model to generate Olink residuals
+lm_result <- lm(formula_str, data = prot)
+prot$olink_residuals <- resid(lm_result)
+
+
+# Calculating correlations
+cor_unadjusted <- cor(prot[[seqID]], prot[[OID]], use = "complete.obs")
+cor_adjusted <- cor(prot$soma_residuals, prot$olink_residuals)
+
+# Creating a dataframe
+cor_df <- data.frame(
+  Correlation_Unadjusted = cor_unadjusted,
+  Correlation_Adjusted = cor_adjusted
+)
+
+cor_df
+```
+
+
+```{r}
+# Convert the columns to numeric
+prot[[seqID]] <- as.numeric(as.character(prot[[seqID]]))
+prot[[OID]] <- as.numeric(as.character(prot[[OID]]))
+```
+
+
+
+```{r}
+### SCATTERPLOT OF UN-ADJUSTED RESULTS
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted.pdf"), width = 6, height = 6)
+
+# Increase font size for the entire plot
+theme_set(theme_bw(base_size = 18))  # Adjust base_size as needed
+
+ggplot(prot, aes(x = .data[[seqID]], y = .data[[OID]])) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4))  # Set y-axis limits
+
+
+dev.off()
+```
+```{r}
+### SCATTERPLOT OF ADJUSTED RESULTS
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted.pdf"), width = 6, height = 6)
+
+# Increase font size for the entire plot
+theme_set(theme_bw(base_size = 18))  # Adjust base_size as needed
+
+# Create the plot
+ggplot(prot, aes(x = soma_residuals, y = olink_residuals)) + 
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4))  # Set y-axis limits
+
+
+dev.off()
+```
+
+
+```{r}
+### POINTS COLORED BY GENOTYPE 
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted_colored_by_genotype.pdf"), width = 6, height = 6)
+
+ggplot(prot, aes(x = .data[[seqID]], y = .data[[OID]], color = factor(.data[[snpID]]))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue", "green", "red"),  # Assign custom colors for 0, 1, and 2
+                     name = snpID,  # Set the legend title
+                     labels = c("0", "1", "2"), 
+                     guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+
+
+
+```{r}
+### POINTS COLORED BY GENOTYPE -- ADJUSTED
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_genotype.pdf"), width = 6, height = 6)
+
+ggplot(prot, aes(x = soma_residuals, y = olink_residuals, color = factor(.data[[snpID]]))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue", "green", "red"),  # Assign custom colors for 0, 1, and 2
+                     name = snpID,  # Set the legend title
+                     labels = c("0", "1", "2"), 
+                     guide = "none")  # Set the legend labels
+
+dev.off()
+```
+```{r}
+### POINTS COLORED BY GENOTYPE -- ADJUSTED
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_genotype_WITH_LEGEND.pdf"), width = 6, height = 6)
+
+ggplot(prot, aes(x = soma_residuals, y = olink_residuals, color = factor(.data[[snpID]]))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue", "green", "red"),  # Assign custom colors for 0, 1, and 2
+                     name = snpID,  # Set the legend title
+                     labels = c("0", "1", "2"))  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted_colored_by_ancestry.pdf"), width = 6, height = 6)
+
+ggplot(prot, aes(x = .data[[seqID]], y = .data[[OID]], color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue", "green", "red", "yellow"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+## AFR ONLY unadjusted
+afr<-prot%>%filter(Ancestry=="AFR")
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted_colored_by_ancestry_AFR.pdf"), width = 6, height = 6)
+
+ggplot(afr, aes(x = .data[[seqID]], y = .data[[OID]], color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+## AFR only adjusted 
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_ancestry_AFR.pdf"), width = 6, height = 6)
+
+ggplot(afr, aes(x = soma_residuals, y = olink_residuals, color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+## AMR ONLY unadjusted
+amr<-prot%>%filter(Ancestry=="AMR")
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted_colored_by_ancestry_AMR.pdf"), width = 6, height = 6)
+
+ggplot(afr, aes(x = .data[[seqID]], y = .data[[OID]], color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("green"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+## AMR only adjusted 
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_ancestry_AMR.pdf"), width = 6, height = 6)
+
+ggplot(amr, aes(x = soma_residuals, y = olink_residuals, color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("green"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+## EAS ONLY unadjusted
+eas<-prot%>%filter(Ancestry=="EAS")
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted_colored_by_ancestry_EAS.pdf"), width = 6, height = 6)
+
+ggplot(eas, aes(x = .data[[seqID]], y = .data[[OID]], color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("red"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+## EAS only adjusted 
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_ancestry_EAS.pdf"), width = 6, height = 6)
+
+ggplot(eas, aes(x = soma_residuals, y = olink_residuals, color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("red"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+## EUR ONLY unadjusted
+eur<-prot%>%filter(Ancestry=="EUR")
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "unadjusted_colored_by_ancestry_EUR.pdf"), width = 6, height = 6)
+
+ggplot(eas, aes(x = .data[[seqID]], y = .data[[OID]], color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("yellow"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+## EUR only adjusted 
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_ancestry_EUR.pdf"), width = 6, height = 6)
+
+ggplot(eas, aes(x = soma_residuals, y = olink_residuals, color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("yellow"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_ancestry.pdf"), width = 6, height = 6)
+
+ggplot(prot, aes(x = soma_residuals, y = olink_residuals, color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue", "green", "red", "yellow"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                    # labels = c("0", "1", "2"),
+                    guide = "none")  # Set the legend labels
+
+dev.off()
+```
+
+```{r}
+### POINTS COLORED BY ANCESTRY 
+
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_", "adjusted_colored_by_ancestry_WITH_LEGEND.pdf"), width = 6, height = 6)
+
+ggplot(prot, aes(x = soma_residuals, y = olink_residuals, color = factor(Ancestry))) +
+  geom_point(size = 2) +  # Adjust the size parameter to increase point size
+  geom_smooth(method = lm, color = "gray10", se = TRUE) + 
+  labs(title = NULL,  # Remove the title
+       x = "SomaScan 7k RFU", 
+       y = "Olink 3k NPX") +
+  theme(panel.background = element_rect(fill = "white"),  # Set background to white
+        panel.grid.major = element_blank(),  # Remove major gridlines
+        panel.grid.minor = element_blank(),  # Remove minor gridlines
+        axis.line = element_line(color = "black"),  # Set axis lines color to black
+        axis.text = element_text(size = 30, color = "black"),  # Set axis text size and color
+        axis.title = element_text(size = 30, color = "black")) +  # Set axis title size and color
+  theme(text = element_text(color = "black")) +  # Set all text color to black
+  scale_x_continuous(limits = c(-4, 4)) +  # Set x-axis limits
+  scale_y_continuous(limits = c(-4, 4)) +  # Set y-axis limits
+  scale_color_manual(values = c("blue", "green", "red", "yellow"),  # Assign custom colors for 0, 1, and 2
+                     name = "Ancestry",  # Set the legend title
+                     )  # Set the legend labels
+
+dev.off()
+```
+
+
+```{r}
+cor(amr$soma_residuals, amr$olink_residuals)
+```
+
+
+```{r}
+prot_filtered<-prot%>%select(starts_with("seq"), starts_with("OID"), Ancestry)
+prot_long <- pivot_longer(prot_filtered, cols = c(starts_with("seq"), starts_with("OID")), names_to = "Trait", values_to = "Value")
+prot_long<-prot_long%>%filter(!Trait=="OID")
+prot_long<-prot_long%>%filter(!is.na(Ancestry))
+
+# Create the pdf file for the plot
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_violin_plot_unadjusted.pdf"), width = 10, height = 6)
+
+# Create the combined violin and box plot
+ggplot(prot_long, aes(x = interaction(Trait, Ancestry, sep = " - "), y = Value, fill = Trait)) +
+  geom_violin(position = position_dodge(width = 0.9), alpha = 0.5) +  # Violin plot
+  geom_boxplot(width = 0.1, position = position_dodge(width = 0.9), fill = "white", color = "black", outlier.shape = NA) +  # Box plot
+  scale_fill_manual(values = c("skyblue", "salmon")) +  # Custom fill colors for each trait
+  labs(x = "Ancestry", y = "Measure", fill = "Trait") +  # Change x-axis label to "Ancestry"
+  theme_minimal() +  # Optional: Customize the theme
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),  # X-axis labels
+    axis.text.y = element_text(size = 12, color = "black"),  # Y-axis labels
+    axis.title = element_text(size = 14, color = "black"),  # Axis titles
+    legend.title = element_text(size = 14, color = "black"),  # Legend title
+    legend.text = element_text(size = 12, color = "black"),  # Legend text
+    panel.grid.major.x = element_blank()  # Remove vertical grid lines
+  ) +
+  scale_x_discrete(labels = c("AFR", "AFR", "AMR", "AMR", "EAS", "EAS", "EUR", "EUR"))  # Custom x-axis labels to ancestry
+
+# Close the pdf device
+dev.off()
+```
+```{r}
+prot_adj<-prot%>%select(soma_residuals, olink_residuals, Ancestry)
+prot_long_adj <- pivot_longer(prot_adj, cols = c(soma_residuals, olink_residuals), names_to = "Trait", values_to = "Value")
+
+prot_long_adj<-prot_long_adj%>%filter(!is.na(Ancestry))
+
+# Create the pdf file for the plot
+pdf(paste0(output_prefix, "_", seqID, "_", OID, "_violin_plot_adjusted.pdf"), width = 10, height = 6)
+
+# Create the combined violin and box plot
+ggplot(prot_long_adj, aes(x = interaction(Trait, Ancestry, sep = " - "), y = Value, fill = Trait)) +
+  geom_violin(position = position_dodge(width = 0.9), alpha = 0.5) +  # Violin plot
+  geom_boxplot(width = 0.1, position = position_dodge(width = 0.9), fill = "white", color = "black", outlier.shape = NA) +  # Box plot
+  scale_fill_manual(values = c("skyblue", "salmon")) +  # Custom fill colors for each trait
+  labs(x = "Ancestry", y = "Measure", fill = "Trait") +  # Change x-axis label to "Ancestry"
+  theme_minimal() +  # Optional: Customize the theme
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),  # X-axis labels
+    axis.text.y = element_text(size = 12, color = "black"),  # Y-axis labels
+    axis.title = element_text(size = 14, color = "black"),  # Axis titles
+    legend.title = element_text(size = 14, color = "black"),  # Legend title
+    legend.text = element_text(size = 12, color = "black"),  # Legend text
+    panel.grid.major.x = element_blank()  # Remove vertical grid lines
+  ) +
+  scale_x_discrete(labels = c("AFR", "AFR", "AMR", "AMR", "EAS", "EAS", "EUR", "EUR"))  # Custom x-axis labels to ancestry
+
+# Close the pdf device
+dev.off()
+```

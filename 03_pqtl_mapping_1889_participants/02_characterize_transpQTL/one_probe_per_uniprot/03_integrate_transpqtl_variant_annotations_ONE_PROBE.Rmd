@@ -1,0 +1,1769 @@
+---
+title: "03_integrate_transpqtl_variant_annotations_ONE_PROBE"
+author: "J Nicholas"
+date: "2024-07-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(tidyr)
+```
+
+
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/one_probe"
+
+# Read in joined credible sets -- updated 10/29 to include only credible sets NOT in LD
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/01_joined_credible_sets/one_probe/mesa_transpqtl_credible_sets_joined_not_annotated_ONE_probe_per_prot.txt')
+
+# Read in correlation results
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt')
+
+# Read in allele frequencies for each ancestry group represented with X^2 stats for heterogeneity assessment
+af<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/02b_allele_frequency/mesa_soma7k_olink3k_ALL_trans_pqtl_snps_maf_by_ancestry_with_chisq.txt')
+
+# Read in WGSA variant annotations
+wgsa<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/signal_characterization_pipeline_may2024/02_wgsa/trans/output/mesa_transpqtl_wgsa095_output.annotated.snp.gz') 
+
+# Read in GTEx results
+eqtl<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/02b_gtex_lookups/eqtl/all_gtex_eqtl.txt', header=F)
+
+sqtl<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/02b_gtex_lookups/sqtl/all_gtex_sqtl.txt', header=F)
+
+
+# Read in GENCODE gene names -- necessary for linking eQTL/sQTL in GTEx to Gene names
+gencode<-data.table::fread('/proj/yunligrp/users/jnichol/fibrinogen_gwas/GTex_lookups/gencode_v26_ensembl_v88/gencode.v26.GRCh38.genes_formatted_11112022.txt')
+
+# Read in Region based results -- one probe per uniprot
+regions<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_REGIONS_annotated_per_snp.txt')
+
+# Read in GWAS catalog annotations -- August 12, 2024 version downloaded X date
+gwas_cat<-data.table::fread('/proj/raffieldlab/users/jnichol/database_downloads/gwas_catalog/gwas_catalog_v1.0.2-associations_e112_r2024-08-12.tsv', sep="\t")
+
+
+# Read in cis-pQTL -- annotated per SNP -- one probe per uniprot
+cis<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/03_annotated_credible_sets/ONE_PROBE_PER_UNIPROT/mesa_soma7k_olink3k_cispqtl_5e-8_ONE_PROBE_per_uniprot_annotated_per_snp.txt')
+
+
+# Read mass-spectrometry pQTL data from Suhre 2024, Study 1 -- QM_Diab, n=325
+
+# All MS-PAV sum stats
+mspav1_all<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats/Suhre_et_al_2024_MS_pQTL_summary_statistics.txt')
+
+# Lead MS-PAV variants only
+mspav1_leads<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats/suhre_2024_leads_with_b38_coords_05162024.txt') #184
+
+# All MS-pQTL leads 
+mspqtl1_leads<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats/suhre_april2024_14mspqtl_sumstats.txt') #14
+
+# Read mass-spectrometry pQTL data from Suhre 2024, Study 2 -- Tarkin, n~1200
+
+# All MS-pQTL leads
+mspqtl2_leads<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats_paper2/suhre_MS_proteomics_supplement_june2024_st2_ms_pqtl.txt') #252
+
+# All proteins queried
+mspqtl2_allprots<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats_paper2/suhre_MS_proteomics_supplement_june2024_st1_allproteins.txt')
+
+# Decode pQTL overlapping MS pqtl - with mspa scores
+mspqtl2_x_decode<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats_paper2/suhre_MS_proteomics_supplement_june2024_st7_decode_mspa.txt')
+
+# UKB pQTL overlapping MS pqtl - with mspa scores
+mspqtl2_x_ukbb<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats_paper2/suhre_MS_proteomics_supplement_june2024_st8_ukbb_mspa.txt')
+
+# Read in Sun et al Olink 3k UKBB pQTL lead variants
+ol_sun<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/sun_2023_olink_ukbb_pqtl_sumstats/sun_2023_olink_pqtl_ST9.txt')
+
+# Read in deCODE et al deCODE pQTL sentinel and secondary variants 
+ss_fer<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/ferkingstad_2021_soma_iceland_pqtl_sumstats/Ferkingstad_2021_soma_cispqtl_lead_variants_ST02.txt')
+
+# Read in region based summary
+region_info<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_REGIONS_annotated_per_snp.txt')
+
+hpa<-read.delim('/proj/raffieldlab/users/jnichol/database_downloads/hpa/handmade_key_from_hpa_data_location_determined_using_eldjarn_methods/protein_locations_hpa_+_eldjarn_methods.txt')
+```
+
+```{r}
+### Integrate information on which region each pQTL signal maps to 
+
+# Make a dataframe with information for somascan ONLY regions -- will be merged with credible sets by cs_id_soma
+soma_regions<-regions%>%
+  filter(overlapping_transpqtl_region=="SOMA_ONLY")%>%
+  filter(!is.na(region_id_soma))%>%
+  distinct(cs_id_soma, region_id_soma, variant_id_soma, .keep_all = T)%>%
+  dplyr::select(-cs_id_olink, 
+                -PVAL_soma, -B_soma, -B_SE_soma, -SeqId_Soma, -Entrez.Gene.Name_soma, -pos_soma, -lead_soma, 
+                -PVAL_olink, -B_olink, -B_SE_olink, -OlinkID, -Entrez.Gene.Name_olink, -pos_olink, -lead_olink)
+
+# Make a dataframe with information for olink regions -- will be merged with credible sets by cs_id_olink
+olink_regions<-regions%>%
+  filter(overlapping_transpqtl_region=="OLINK_ONLY")%>%
+  filter(!is.na(region_id_olink))%>%
+  distinct(cs_id_olink, region_id_olink, variant_id_olink, .keep_all = T)%>%
+  dplyr::select(-cs_id_soma,
+                -PVAL_soma, -B_soma, -B_SE_soma, -SeqId_Soma, -Entrez.Gene.Name_soma, -pos_soma, -lead_soma,
+                -PVAL_olink, -B_olink, -B_SE_olink, -OlinkID, -Entrez.Gene.Name_olink, -pos_olink, -lead_olink)
+
+# Make a dataframe with information for overlapping regions -- will be merged with credible sets by cs_id_soma and cs_id_olink
+overlapping_regions<-regions%>%
+  filter(overlapping_transpqtl_region==TRUE)%>%
+  distinct(cs_id_soma, region_id_soma, cs_id_olink, region_id_olink, .keep_all = T)%>%
+  dplyr::select(-PVAL_soma, -B_soma, -B_SE_soma, -SeqId_Soma, -Entrez.Gene.Name_soma, -pos_soma, -lead_soma, 
+                -PVAL_olink, -B_olink, -B_SE_olink, -OlinkID, -Entrez.Gene.Name_olink, -pos_olink, -lead_olink)
+
+
+### Make key of SomaScan credible sets that fall in overlapping regions 
+ss_overlapping_regions<-overlapping_regions%>%dplyr::select(-cs_id_olink)%>%
+  #dplyr::select(cs_id_soma, region_id_soma, region_id_olink, overlapping_transpqtl_region, n_trans_associations_per_region_soma:region_contains_cis_association_soma,
+  #         n_trans_associations_per_region_olink:any_platform_shared_cis_association)%>%
+  distinct(cs_id_soma, region_id_soma, .keep_all = T)
+
+### Make key of Olink credible sets that fall in overlapping regions
+ol_overlapping_regions<-overlapping_regions%>%dplyr::select(-cs_id_soma)%>%
+  #dplyr::select(cs_id_olink, region_id_soma, region_id_olink, overlapping_transpqtl_region, n_trans_associations_per_region_soma:region_contains_cis_association_soma,
+  #         n_trans_associations_per_region_olink:any_platform_shared_cis_association)%>%
+  distinct(cs_id_olink, region_id_olink, .keep_all = T)
+
+# Filter data down to credible sets in SomaScan only regions 
+cs_in_ss_only_regions<-dat%>%filter(cs_id_soma %in% soma_regions$cs_id_soma)
+
+# Filter data down to credible sets in Olink only regions 
+cs_in_ol_only_regions<-dat%>%filter(cs_id_olink %in% olink_regions$cs_id_olink)
+
+# Filter data down to SomaScan specific credible sets in overlapping regions 
+cs_in_overlap_regions<-dat%>%filter(cs_id_soma %in% overlapping_regions$cs_id_soma & cs_id_olink %in% overlapping_regions$cs_id_olink) %>%
+  filter(!is.na(cs_id_soma) & !is.na(cs_id_olink))
+
+# Filter data down to SomaScan specific credible sets in overlapping regions 
+ss_spec_cs_in_overlap_regions<-dat%>%filter(cs_id_soma %in% overlapping_regions$cs_id_soma) %>%
+  filter(!is.na(cs_id_soma) & is.na(cs_id_olink))
+
+# Filter data down to Olink credible sets in overlapping regions 
+ol_spec_cs_in_overlap_regions<-dat%>%filter(cs_id_olink %in% overlapping_regions$cs_id_olink)%>%
+  filter(!is.na(cs_id_olink) & is.na(cs_id_soma))
+
+
+
+# Join information for SomaScan only regions credible sets 
+cs_in_ss_only_regions<-left_join(cs_in_ss_only_regions, soma_regions, by=c("cs_id_soma"))
+
+# Join information for Olink only regions credible sets 
+cs_in_ol_only_regions<-left_join(cs_in_ol_only_regions, olink_regions, by=c("cs_id_olink"))
+
+
+# Join information for SomaScan only regions credible sets 
+cs_in_overlap_regions<-left_join(cs_in_overlap_regions, overlapping_regions, by=c("cs_id_soma", "cs_id_olink"))
+cs_in_overlap_regions%>%filter(overlapping_transpqtl_region==TRUE)
+
+# Join information for SomaScan specific credible sets in overlapping regions
+ss_spec_cs_in_overlap_regions<-left_join(ss_spec_cs_in_overlap_regions, ss_overlapping_regions, by=c("cs_id_soma"))
+
+# Join information for Olink specific credible sets in overlapping regions
+ol_spec_cs_in_overlap_regions<-left_join(ol_spec_cs_in_overlap_regions, ol_overlapping_regions, by=c("cs_id_olink"))
+
+
+
+### Bind all credible sets in overlapping regions together
+plat_spec_overlapping<-rbind(ss_spec_cs_in_overlap_regions, ol_spec_cs_in_overlap_regions) # Platform specific credible sets in overlapping regions
+overlapping_dat<-rbind(cs_in_overlap_regions, plat_spec_overlapping) # Add platform overlapping credible sets in overlapping regions in
+
+dat<-rbind(overlapping_dat, cs_in_ss_only_regions) # Bind credible sets in overlapping regions with credible sets in somascan only regions
+dat<-rbind(dat, cs_in_ol_only_regions)  # Bind credible sets in overlapping regions with credible sets in olink only regions
+```
+
+
+```{r}
+### FORMAT AND INTEGRATE ALLELE FREQUENCY VARIANT ANNOTATIONS ###
+
+# Merge MESA allele frequencies with full dataframe
+af<-af%>%dplyr::select(SNP, MAF_ALL, MAF_AFR, MAF_AMR, MAF_EAS, MAF_EUR, MAF_std_dev, X2, p_value)
+
+# Change name 
+colnames(af)[colnames(af) == 'X2'] <- 'MAF_X2'
+
+colnames(af)[colnames(af) == 'p_value'] <- 'MAF_X2_pvalue'
+
+
+dat<-left_join(dat, af, by=c("variant_id"="SNP"))
+
+# Total number of variants tested in X2 test: 12,273,390
+
+quantile_value <- 222.6035  # 75th percentile
+
+# Make indicator column to denote variants with top 25% of X2 values 
+dat<-dat%>%mutate(Ancestry_Differentiated_Variant=ifelse(MAF_X2>quantile_value, TRUE, FALSE))
+
+# Make indicator column to denote credible sets containing bonferroni significant X^2 statistic
+dat<-dat%>%group_by(cs_id_soma)%>%
+  mutate(Soma_CS_contains_Ancestry_Differentiated_Variant=ifelse(!is.na(cs_id_soma) & any(Ancestry_Differentiated_Variant==TRUE), TRUE, FALSE))%>%
+  ungroup()%>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_contains_Ancestry_Differentiated_Variant=ifelse(!is.na(cs_id_olink) & any(Ancestry_Differentiated_Variant==TRUE), TRUE, FALSE))%>%
+  ungroup()
+
+```
+
+```{r}
+### FORMAT AND INTEGRATE WGSA VARIANT ANNOTATIONS ###
+
+# Make a new variant ID column to merge with MS-pQTL SNPs (which are in build 37 coordinates) later in script
+wgsa$id_b37<-paste0(wgsa$chr_hg19,':', wgsa$pos_hg19)
+
+# dplyr::select columns of interest
+wgsa<-wgsa%>%dplyr::select(id, id_b37, chr_hg19, pos_hg19, ref_hg19, alt_hg19, `ref_hg19=ref_hg38`,
+                    starts_with("VEP_ensembl"), starts_with("ANNOVAR_ensembl"),
+                    starts_with("SnpEff_ensembl"), 
+                    #starts_with("GTEx"), 
+                    starts_with("Genehancer"),
+              starts_with("ENCODE"), starts_with("fathmm"), starts_with("CADD"), 
+              GWAS_catalog_rs)
+
+# Filter down to the first reported VEP consequence
+wgsa<-wgsa %>%
+  mutate(across(VEP_ensembl_Consequence:SnpEff_ensembl_TF_ID, ~ stringr::str_split_fixed(., "\\|", 2)[,1]))
+
+# Format variant IDs for merge
+wgsa$id <- gsub("(\\d+)_(\\d+)_([A-Z])_([A-Z])", "chr\\1:\\2:\\3:\\4", wgsa$id)
+
+# Merge WGSA annotations with variant dataframe
+dat<-left_join(dat, wgsa, by=c("variant_id"="id"))
+
+nrow(dat) 
+```
+
+```{r}
+### MAKE INDICATOR COLUMN TO DENOTE WHETHER CREDIBLE SET CONTAINS A PAV ACCORDING TO VEP_ENSEMBL
+
+# Make column to denote variants that are a VEP_ensembl_PAV
+dat<-dat %>% mutate(VEP_Ensembl_PAV=ifelse(stringr::str_detect(VEP_ensembl_Consequence, "missense_variant"), TRUE, FALSE))
+
+# Make column to denote wheter VEP ensembl PAV is for the same gene 
+dat<-dat %>% mutate(VEP_PAV_for_protein_encoding_gene=ifelse(VEP_Ensembl_PAV==TRUE & VEP_ensembl_Gene_Name==Entrez.Gene.Name, TRUE, FALSE))
+
+### MAKE INDICATOR COLUMN TO DENOTE WHETHER CS CONTAINS VEP PAV
+
+# SomaScan
+dat<-dat%>%group_by(cs_id_soma)%>%
+  mutate(Soma_CS_contains_VEP_PAV=ifelse(!is.na(cs_id_soma) & any(VEP_Ensembl_PAV==TRUE, na.rm = TRUE), TRUE, FALSE))%>%
+  ungroup()
+
+# Olink
+dat<-dat%>%group_by(cs_id_olink)%>%
+  mutate(Olink_CS_contains_VEP_PAV=ifelse((!is.na(cs_id_olink) & any(VEP_Ensembl_PAV==TRUE, na.rm = TRUE)), TRUE, FALSE))%>%
+  ungroup()
+
+```
+
+
+
+
+```{r}
+### INTEGRATE GTEx trans-eQTL RESULTS 
+
+# Read in GTEx results -- REMOVE THIS LINE BEFORE RUNNING THE BIG THING BC ITS ACTUALLY ABOVE
+trans_eqtl<-data.table::fread('/proj/raffieldlab/users/jnichol/database_downloads/gtex/trans_associations_v8/GTEx_Analysis_v8_trans_eGenes_fdr05.txt', header=T)
+
+# Update the format of variant_id
+trans_eqtl$variant_id <- gsub("_b38$", "", trans_eqtl$variant_id)                  # Remove the '_b38' suffix
+trans_eqtl$variant_id <- gsub("_", ":", trans_eqtl$variant_id, fixed = TRUE)        # Replace all underscores with colons
+
+dat_for_eqtl_lookup<-dat%>%dplyr::select(variant_id)
+```
+ 
+
+```{r}
+### INTEGRATE GTEx cis-eQTL RESULTS -- Annotate trans-eQTL signals that contain GTEx cis-eQTL signals 
+
+dat$variant_id1<-dat$variant_id
+
+dat <- dat %>% 
+        tidyr::separate(col=variant_id1, 
+        into=c("chr", "pos", "A1", "A2"), sep=":")
+
+# In data make flipped allele column 
+dat$variant_id_flipped<-paste0(dat$chr, ':', dat$pos, ':', dat$A2, ':', dat$A1)
+
+# Format eQTL results
+
+## Add column names based on 
+colnames(eqtl)<-c("gene_id","mystery_col","beta_shape1","beta_shape2",
+                  "true_df","pval_true_df","variant_id","tss_distance",
+                  "minor_allele_samples","minor_allele_count","maf","ref_factor",
+                  "pval_nominal","slope","slope_se","pval_perm","pval_beta", "rank.tissue")
+
+# Split the column that merged 
+eqtl <- eqtl %>% 
+        tidyr::separate(col=rank.tissue, 
+        into=c("rank", "tissue"), sep=" ")
+
+eqtl<-eqtl%>%dplyr::select(variant_id, everything())
+
+eqtl <- eqtl %>%
+      mutate_at('variant_id', stringr::str_replace, '_b38', '')%>%
+      mutate_at('variant_id', stringr::str_replace, '_', ':')%>%
+      mutate_at('variant_id', stringr::str_replace, '_', ':')%>%
+      mutate_at('variant_id', stringr::str_replace, '_', ':')
+
+# Get rid of the column with data that isn't listed with a header in GTEx key
+eqtl$mystery_col<-NULL
+
+## FORMAT GENCODE DATA to add gene names into eQTL data
+gencode<-gencode%>%dplyr::select('gene_id','gene_type','gene_name')%>%
+  group_by(gene_id,gene_name)%>%
+  distinct(gene_id,gene_name, .keep_all = T)%>%
+  ungroup()
+
+gencode$gene_id<-gsub(" ", "", gencode$gene_id, fixed = TRUE)
+gencode$gene_id<-gsub(" ", "", gencode$gene_id, fixed = TRUE)
+
+#removing hidden whitespaces so everything merges properly
+eqtl$gene_id <- gsub('\\s+', '', eqtl$gene_id)
+gencode$gene_id <- gsub('\\s+', '', gencode$gene_id)
+
+# Add gene names from gencode to eQTL data
+eqtl<-merge(eqtl,gencode,by=c("gene_id"))
+
+eqtl_direction <- eqtl %>%
+  group_by(variant_id, gene_name) %>%
+  summarize(
+    pos_slope_count = sum(slope > 0),
+    neg_slope_count = sum(slope < 0)
+  ) %>%
+  mutate(
+    eQTL_direction_overall = case_when(
+      pos_slope_count > neg_slope_count ~ 1,
+      pos_slope_count < neg_slope_count ~ -1,
+      pos_slope_count == neg_slope_count ~ 0
+    )
+  )%>%
+  dplyr::select(variant_id, gene_name, eQTL_direction_overall)%>%
+  ungroup()
+
+# Add column with overall direction across tissues for each gene to eqtl dataframe
+eqtl<-left_join(eqtl, eqtl_direction, by=c("variant_id", "gene_name"))
+
+# Make data frame with column summarizing variant association data for ALL gene transcripts across ALL tissues
+eqtl_full_summary<-eqtl %>%
+  mutate(eQTL_Summary1 = paste0(tissue, " [B=", slope, ", SE=", slope_se, ", P=", pval_nominal,"]")) %>%
+  group_by(variant_id, gene_name) %>%
+  arrange(tissue) %>%
+  summarize(eQTL_Summary2 = toString(eQTL_Summary1)) %>%
+  mutate(eQTL_Summary3 = paste0(gene_name, ": ", eQTL_Summary2)) %>%
+  ungroup()%>%
+  group_by(variant_id)%>%
+  arrange(gene_name)%>%
+  summarize(GTEx_eQTL_Summary_Full = toString(eQTL_Summary3))%>%
+  ungroup()
+
+# Make data frame with column summarizing variant association data for all tissues
+# One line per variant / gene pair -- columns summarizing n tissues per gene, and association stats per gene/tissue
+eqtl_gene_summary<-eqtl %>%
+  group_by(variant_id, gene_name)%>%
+  mutate(n_tissues=n_distinct(tissue))%>%
+  mutate(eQTL_Genes_and_Tissues_Summary1 = paste0(gene_name, " (N tissues: ", n_tissues, ")"))%>%
+  ungroup()%>%
+  group_by(variant_id)%>%
+  arrange(desc(n_tissues))%>%
+  summarise(GTEx_eQTL_Genes_and_Tissues_Summary = toString(unique(eQTL_Genes_and_Tissues_Summary1)))
+
+
+eqtl_summary_data<-left_join(eqtl_gene_summary, eqtl_full_summary)
+
+# From big cis-pQTL summary dataframe, select columns that will be relevant for eQTL / pQTL comparison 
+dat_for_merge<-dat%>%dplyr::select(variant_id, Entrez.Gene.Name, 
+                            cs_id_soma, cs_id_olink,
+         lead_soma, lead_olink, 
+         credible_set_is_significant_soma, credible_set_is_significant_olink, 
+         soma_direction, olink_direction) # direction columns were added in script 01 and indicate effect-direction of lead variants
+
+colnames(dat_for_merge)[colnames(dat_for_merge) == 'Entrez.Gene.Name'] <- 'gene_name_proteomics'
+
+## Join eQTL data for protein encoding genes with slimmed down CS summary
+eqtl_prot_gene<-left_join(dat_for_merge, eqtl, by=c("variant_id"))
+
+# For each credible set, analyze whether 1) CS contains eQTL for the protein-encoding gene and 2) whether the eQTL direction == somascan direction
+eqtl_prot_gene<-eqtl_prot_gene%>%
+  group_by(cs_id_soma)%>%
+  mutate(SomaScan_CS_contains_GTEx_cis_eQTL = ifelse(any(!is.na(cs_id_soma) &
+                                                             !lead_soma=="NOT_IN_CS" &
+                                                           !is.na(eQTL_direction_overall)), 
+                                                           "TRUE", "FALSE")) %>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_contains_GTEx_cis_eQTL = ifelse(any(!is.na(cs_id_olink) & 
+                                                          !lead_olink=="NOT_IN_CS" &
+                                                          !is.na(eQTL_direction_overall)), 
+                                                           "TRUE", "FALSE"))%>%
+
+  ungroup()
+
+
+
+# Generate dataframes that summarize everything -- per platform -- to merge with overall dataframe
+eqtl_prot_gene_soma<-eqtl_prot_gene%>% 
+  distinct(cs_id_soma, SomaScan_CS_contains_GTEx_cis_eQTL)%>%
+  filter(!is.na(cs_id_soma)) # for SomaScan
+
+eqtl_prot_gene_olink<-eqtl_prot_gene%>%
+  distinct(cs_id_olink, Olink_CS_contains_GTEx_cis_eQTL)%>%
+  filter(!is.na(cs_id_olink)) # for Olink 
+
+dat<-left_join(dat, eqtl_prot_gene_soma, by="cs_id_soma")
+dat<-left_join(dat, eqtl_prot_gene_olink, by="cs_id_olink")
+
+dat<-left_join(dat, eqtl_summary_data, by=c("variant_id"))
+
+```
+
+```{r}
+## INTEGRATE GWAS CATALOG LOOK-UPS -- adding one row somewhere in this chunk... 
+
+## First -- Format the GWAS catalog 
+
+# Need to be able to compare direction of effect for alleles matching our study, putting this in its own column 
+gwas_cat <- gwas_cat %>% 
+        tidyr::separate(col='STRONGEST SNP-RISK ALLELE', 
+        into=c("rsID_catalog", "effect_allele_catalog"), sep="-") %>% #Get effect allele into its own column
+  
+   # If effect allele is ? or " " replace with NA for easier/arrangement filtering
+    mutate(effect_allele_catalog = ifelse(startsWith(effect_allele_catalog, "A") | 
+                                        startsWith(effect_allele_catalog, "T") | 
+                                        startsWith(effect_allele_catalog, "C") | 
+                                        startsWith(effect_allele_catalog, "G"), 
+                                        effect_allele_catalog, NA))   
+
+
+# Make effect direction columns that 1) determine whether OR or BETA reported, 2) denote direction of effect properly based on whether OR / beta reported
+gwas_cat<-gwas_cat %>%
+  mutate(OR_or_BETA_reported = ifelse(!is.na(`95% CI (TEXT)`) & grepl("increase|decrease", `95% CI (TEXT)`, ignore.case = TRUE), "BETA", "OR"))%>%
+  mutate(OR_or_BETA_reported = ifelse(is.na(`95% CI (TEXT)`), NA, OR_or_BETA_reported))%>%
+  mutate(effect_direction_catalog = ifelse(OR_or_BETA_reported=="BETA" & grepl("decrease", `95% CI (TEXT)`), -1, NA)) %>%
+  mutate(effect_direction_catalog = ifelse(OR_or_BETA_reported=="BETA" & grepl("increase", `95% CI (TEXT)`), 1, effect_direction_catalog)) %>%
+  mutate(effect_direction_catalog = ifelse(OR_or_BETA_reported=="OR" & `OR or BETA`<1, -1, effect_direction_catalog)) %>%
+  mutate(effect_direction_catalog = ifelse(OR_or_BETA_reported=="OR" & `OR or BETA`>1, 1, effect_direction_catalog)) %>%
+  mutate(GWAS_Catalog_Direction_of_Effect = ifelse(effect_direction_catalog==1, "POSITIVE", NA)) %>%
+  mutate(GWAS_Catalog_Direction_of_Effect = ifelse(effect_direction_catalog==-1, "NEGATIVE", GWAS_Catalog_Direction_of_Effect))
+
+
+gwas_cat<-gwas_cat%>%mutate(Trait_Variant_SumStats = paste0(`DISEASE/TRAIT`, " (", effect_allele_catalog,
+                                                            "): " , 
+                                                            OR_or_BETA_reported, "=", `OR or BETA`, 
+                                                            ", 95% CI = ", `95% CI (TEXT)`, ", PVAL =", 
+                                                            `P-VALUE`))%>%
+  mutate(GWAS_Catalog_CHR_POS = paste0("chr", CHR_ID, ":", CHR_POS))
+
+# Make a column "GWAS_catalog_id" with best ID to merge with overall data
+gwas_cat<-gwas_cat%>%mutate(GWAS_catalog_id=ifelse(rsID_catalog %in% dat$GWAS_catalog_rs, rsID_catalog, GWAS_Catalog_CHR_POS))
+
+dat<-dat%>%mutate(CHR_POS=paste0(chr, ":", pos))
+
+# Make a column in my data called "GWAS_catalog_id" with best ID to merge with GWAS look-ups -- GWAS catalog ID rsID from WGSA if present in new GWAS catalog, otherwise chr_pos
+
+dat<-dat%>%mutate(GWAS_catalog_id=ifelse(GWAS_catalog_rs %in% gwas_cat$GWAS_catalog_id, GWAS_catalog_rs, CHR_POS))
+
+# Filter GWAS catalog to IDs contained in cis-pQTL summary data
+gwas_cat<-gwas_cat%>%filter(GWAS_catalog_id%in%dat$GWAS_catalog_id)
+
+  
+  
+# Make column with positive associations for each allele
+gwas_cat_by_allele_POSITIVE<-gwas_cat%>%filter(GWAS_Catalog_Direction_of_Effect=="POSITIVE")%>%
+   group_by(GWAS_catalog_id, GWAS_Catalog_CHR_POS, effect_allele_catalog) %>%
+   arrange(MAPPED_TRAIT) %>%
+   mutate(GWAS_Catalog_SumStats_By_Allele_Positive_Associations = toString(unique(`Trait_Variant_SumStats`)))%>%
+  mutate(GWAS_Catalog_Traits_By_Allele_Positive_Associations = toString(unique(`MAPPED_TRAIT`)))%>%
+   mutate(GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Positive_Associations = n_distinct(`MAPPED_TRAIT`))%>%
+   ungroup()%>%
+  distinct(GWAS_catalog_id, GWAS_Catalog_CHR_POS, effect_allele_catalog, GWAS_Catalog_SumStats_By_Allele_Positive_Associations, GWAS_Catalog_Traits_By_Allele_Positive_Associations, GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Positive_Associations)
+
+
+# Make column with negative associations for each allele
+gwas_cat_by_allele_NEGATIVE<-gwas_cat%>%filter(GWAS_Catalog_Direction_of_Effect=="NEGATIVE")%>%
+   group_by(GWAS_Catalog_CHR_POS, effect_allele_catalog) %>%
+   arrange(MAPPED_TRAIT) %>%
+   mutate(GWAS_Catalog_SumStats_By_Allele_Negative_Associations = toString(unique(`Trait_Variant_SumStats`)))%>%
+  mutate(GWAS_Catalog_Traits_By_Allele_Negative_Associations = toString(unique(`MAPPED_TRAIT`)))%>%
+   mutate(GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Negative_Associations = n_distinct(`MAPPED_TRAIT`))%>%
+   ungroup()%>%
+  distinct(GWAS_catalog_id, GWAS_Catalog_CHR_POS, effect_allele_catalog, GWAS_Catalog_SumStats_By_Allele_Negative_Associations, GWAS_Catalog_Traits_By_Allele_Negative_Associations, GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Negative_Associations)
+
+ 
+# Make column with non-reported associations for each allele
+gwas_cat_by_allele_NA<-gwas_cat%>%filter(is.na(GWAS_Catalog_Direction_of_Effect))%>%
+   group_by(GWAS_Catalog_CHR_POS, effect_allele_catalog) %>%
+   arrange(MAPPED_TRAIT) %>%
+   mutate(GWAS_Catalog_SumStats_By_Allele_NA_Associations = toString(unique(`Trait_Variant_SumStats`)))%>%
+   mutate(GWAS_Catalog_Traits_By_Allele_NA_Associations = toString(unique(`MAPPED_TRAIT`)))%>%
+   mutate(GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_NA_Associations = n_distinct(`MAPPED_TRAIT`))%>%
+   ungroup()%>%
+  distinct(GWAS_catalog_id, GWAS_Catalog_CHR_POS, effect_allele_catalog, GWAS_Catalog_SumStats_By_Allele_NA_Associations, GWAS_Catalog_Traits_By_Allele_NA_Associations, GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_NA_Associations)
+
+# Join all columns together 
+gwas_cat_by_allele_and_direction<-full_join(gwas_cat_by_allele_POSITIVE, gwas_cat_by_allele_NEGATIVE, by=c("GWAS_catalog_id", "GWAS_Catalog_CHR_POS", "effect_allele_catalog"))
+gwas_cat_by_allele_and_direction<-full_join(gwas_cat_by_allele_and_direction, gwas_cat_by_allele_NA,  by=c("GWAS_catalog_id", "GWAS_Catalog_CHR_POS", "effect_allele_catalog"))
+
+# Filter down to one row per variant / allele -- filling NA values in columns with data by direction
+gwas_cat_by_allele_and_direction<-gwas_cat_by_allele_and_direction %>%
+  group_by(GWAS_catalog_id, GWAS_Catalog_CHR_POS, effect_allele_catalog) %>%
+  fill(GWAS_Catalog_SumStats_By_Allele_Positive_Associations:GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_NA_Associations, .direction=c("updown"))%>%
+  ungroup()%>%
+  distinct(GWAS_catalog_id, GWAS_Catalog_CHR_POS, effect_allele_catalog, .keep_all = T)
+
+# Make a dataframe containing variant ID/variant pairs from my study
+variant_EA_combo<-dat%>%distinct(GWAS_catalog_id, A1, A2, cs_id_soma, cs_id_olink, lead_soma, lead_olink, soma_direction, olink_direction) 
+
+# A2 is the effect allele in my study. Will compare GWAS catalog reported allele to A2 in my study
+
+
+# Filter down to variants reported in our study and add in effect allele reported in our study for each variant -- will be used for comparison / arranging / column splitting
+gwas_cat_by_allele_and_direction<-left_join(variant_EA_combo, gwas_cat_by_allele_and_direction, by=c("GWAS_catalog_id"))
+
+
+# Make a column to GWAS_Catalog_Effect_allele_match denote whether gwas catalog effect allele matches pQTL reported effect allele (EA -- A2 ) or non-effect allele (NEA -- A1)
+gwas_cat_by_allele_and_direction<-gwas_cat_by_allele_and_direction%>%mutate(GWAS_Catalog_Effect_allele_match=ifelse(A2==effect_allele_catalog, "EA", NA))
+gwas_cat_by_allele_and_direction<-gwas_cat_by_allele_and_direction%>%mutate(GWAS_Catalog_Effect_allele_match=ifelse(A1==effect_allele_catalog, "NEA", GWAS_Catalog_Effect_allele_match))
+## This column will return NA if an effect allele either was not reported or does not match either the effect allele or the non-effect allele reported in our study or if there is no GWAS association for a given variant
+
+
+
+### Make dataframe with summary columns for alleles that are the EA in our study
+gwas_cat_by_allele_EA<-gwas_cat_by_allele_and_direction%>%filter(GWAS_Catalog_Effect_allele_match=="EA")%>%
+  group_by(GWAS_catalog_id)%>%
+  mutate(GWAS_Catalog_SumStats_EA_Positive_Associations = toString(unique(GWAS_Catalog_SumStats_By_Allele_Positive_Associations)))%>%
+  mutate(GWAS_Catalog_Traits_EA_Positive_Associations = toString(unique(GWAS_Catalog_Traits_By_Allele_Positive_Associations)))%>%
+  mutate(GWAS_Catalog_Number_of_Mapped_Traits_EA_Positive_Associations = GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Positive_Associations)%>%
+  
+  mutate(GWAS_Catalog_SumStats_EA_Negative_Associations = toString(unique(GWAS_Catalog_SumStats_By_Allele_Negative_Associations)))%>%
+  mutate(GWAS_Catalog_Traits_EA_Negative_Associations = toString(unique(GWAS_Catalog_Traits_By_Allele_Negative_Associations)))%>%
+  mutate(GWAS_Catalog_Number_of_Mapped_Traits_EA_Negative_Associations = GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Negative_Associations)%>%
+
+  mutate(GWAS_Catalog_SumStats_EA_NA_Associations = toString(unique(GWAS_Catalog_SumStats_By_Allele_NA_Associations)))%>%
+  mutate(GWAS_Catalog_Traits_EA_NA_Associations = toString(unique(GWAS_Catalog_Traits_By_Allele_NA_Associations)))%>%
+  mutate(GWAS_Catalog_Number_of_Mapped_Traits_EA_NA_Associations = GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_NA_Associations)%>%
+  
+  ungroup()%>%
+  distinct(GWAS_catalog_id, 
+           GWAS_Catalog_SumStats_EA_Positive_Associations, GWAS_Catalog_Traits_EA_Positive_Associations, GWAS_Catalog_Number_of_Mapped_Traits_EA_Positive_Associations, 
+           GWAS_Catalog_SumStats_EA_Negative_Associations, GWAS_Catalog_Traits_EA_Negative_Associations, GWAS_Catalog_Number_of_Mapped_Traits_EA_Negative_Associations, 
+           GWAS_Catalog_SumStats_EA_NA_Associations, GWAS_Catalog_Traits_EA_NA_Associations, GWAS_Catalog_Number_of_Mapped_Traits_EA_NA_Associations)
+
+### Make dataframe with summary columns for alleles that are the NEA in our study
+gwas_cat_by_allele_NEA<-gwas_cat_by_allele_and_direction%>%filter(GWAS_Catalog_Effect_allele_match=="NEA")%>%
+  group_by(GWAS_catalog_id)%>%
+  mutate(GWAS_Catalog_SumStats_NEA_Positive_Associations = toString(unique(GWAS_Catalog_SumStats_By_Allele_Positive_Associations)))%>%
+  mutate(GWAS_Catalog_Traits_NEA_Positive_Associations = toString(unique(GWAS_Catalog_Traits_By_Allele_Positive_Associations)))%>%
+  mutate(GWAS_Catalog_Number_of_Mapped_Traits_NEA_Positive_Associations = GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Positive_Associations)%>%
+  
+  mutate(GWAS_Catalog_SumStats_NEA_Negative_Associations = toString(unique(GWAS_Catalog_SumStats_By_Allele_Negative_Associations)))%>%
+  mutate(GWAS_Catalog_Traits_NEA_Negative_Associations = toString(unique(GWAS_Catalog_Traits_By_Allele_Negative_Associations)))%>%
+  mutate(GWAS_Catalog_Number_of_Mapped_Traits_NEA_Negative_Associations = GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_Negative_Associations)%>%
+
+  mutate(GWAS_Catalog_SumStats_NEA_NA_Associations = toString(unique(GWAS_Catalog_SumStats_By_Allele_NA_Associations)))%>%
+  mutate(GWAS_Catalog_Traits_NEA_NA_Associations = toString(unique(GWAS_Catalog_Traits_By_Allele_NA_Associations)))%>%
+  mutate(GWAS_Catalog_Number_of_Mapped_Traits_NEA_NA_Associations = GWAS_Catalog_Number_of_Mapped_Traits_By_Allele_NA_Associations)%>%
+  
+  ungroup()%>%
+  distinct(GWAS_catalog_id,
+           GWAS_Catalog_SumStats_NEA_Positive_Associations, GWAS_Catalog_Traits_NEA_Positive_Associations, GWAS_Catalog_Number_of_Mapped_Traits_NEA_Positive_Associations, 
+           GWAS_Catalog_SumStats_NEA_Negative_Associations, GWAS_Catalog_Traits_NEA_Negative_Associations, GWAS_Catalog_Number_of_Mapped_Traits_NEA_Negative_Associations, 
+           GWAS_Catalog_SumStats_NEA_NA_Associations, GWAS_Catalog_Traits_NEA_NA_Associations, GWAS_Catalog_Number_of_Mapped_Traits_NEA_NA_Associations)
+
+# Make dataframe with summary columns for GWAS catalog data -- ALL effect alleles in GWAS catalog (not filtered based on whether they match EA or NEA in our study) 
+gwas_cat_full<-gwas_cat%>%group_by(GWAS_catalog_id)%>%
+  arrange(factor(effect_allele_catalog, levels = c("A", "G", "C", "T", NA)))%>%
+  mutate(GWAS_Catalog_All_Reported_Effect_Alleles=toString(unique(effect_allele_catalog)))%>%
+  arrange(MAPPED_TRAIT)%>%
+  mutate(GWAS_Catalog_All_Reported_SumStats=toString(unique(Trait_Variant_SumStats)))%>%
+  mutate(GWAS_Catalog_All_Reported_Traits=toString(unique(MAPPED_TRAIT)))%>%
+  mutate(GWAS_Catalog_All_Reported_Studies_PMID=toString(unique(PUBMEDID)))%>%
+  distinct(GWAS_catalog_id, GWAS_Catalog_All_Reported_Effect_Alleles, GWAS_Catalog_All_Reported_SumStats, GWAS_Catalog_All_Reported_Traits, GWAS_Catalog_All_Reported_Studies_PMID)%>%
+  ungroup()
+
+
+# Join dataframes with summary by EA, NEA -- should result in one row per variant 
+gwas_cat_by_variant<-full_join(gwas_cat_by_allele_EA, gwas_cat_by_allele_NEA, by=c("GWAS_catalog_id"))
+
+# Join summary by EA, NEA with full summary -- one row per variant, 
+gwas_cat_by_variant<-left_join(gwas_cat_full, gwas_cat_by_variant, by=c("GWAS_catalog_id")) #1,145
+
+gwas_cat_by_variant<-gwas_cat_by_variant%>%distinct(GWAS_catalog_id, .keep_all = T) #1,144
+
+dat<-left_join(dat, gwas_cat_by_variant, by="GWAS_catalog_id")
+
+dat<-dat%>%
+  group_by(cs_id_soma)%>%
+  mutate(SomaScan_CS_Contains_GWAS_Catalog_Association = ifelse(!is.na(lead_soma) &
+                                                                  !lead_soma=="NOT_IN_CS" & 
+                                                                  any(!is.na(GWAS_catalog_id)), TRUE, FALSE)) %>%
+  ungroup()%>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_Contains_GWAS_Catalog_Association = ifelse(!is.na(lead_olink) & 
+                                                               !lead_olink=="NOT_IN_CS" & 
+                                                               any(!is.na(GWAS_catalog_id)), TRUE, FALSE)) %>%
+  ungroup()
+
+nrow(dat) 
+```
+
+
+
+```{r}
+### INTEGRATE SUN ET AL REPORTED Olink pQTL ASSOCIATIONS
+
+
+# filter to trans-pQTL, clean up variant coordinates, make columns I can merge with my summary dataframe
+## I only ever read in the leads from these studies
+ol_sun<-ol_sun%>%filter(cis.trans=="trans")%>%
+  separate(Variant.ID..CHROM.GENPOS..hg37..A0.A1.imp.v1., into = c("chr", "pos_b37", "a0", "a1", "imp", "v"), sep = ":")%>%
+  mutate(chrpos_id_b38 = paste0("chr", CHROM, ":", `GENPOS..hg38.`)) %>%
+  tidyr::separate(UKBPPP.ProteinID, into = c("EntrezGene", "UniProt", "OlinkID", "version"), sep = ":")%>%
+  group_by(chrpos_id_b38)%>%
+  mutate(N_OlinkIDs_UKB_Lead_Variant_Associated_With_in_Trans=n_distinct(OlinkID))%>%
+  mutate(OlinkIDs_UKB_Lead_Variant_Associated_With_in_Trans=toString(unique(OlinkID)))%>%
+  mutate(N_Proteins_UKB_Lead_Variant_Associated_With_in_Trans=n_distinct(UniProt))%>%
+  mutate(Proteins_UKB_Lead_Variant_Associated_With_in_Trans=toString(unique(EntrezGene)))%>%
+  mutate(Variant_Associated_with_5_or_more_OlinkIDs_in_UKB=ifelse(N_OlinkIDs_UKB_Lead_Variant_Associated_With_in_Trans>=5, TRUE, FALSE))%>%
+  ungroup()
+
+# Make column matching non-effect alleles in Sun et al to non-effect-allele in our study
+  ## Sun -- a0 is reference allele and a1 is alternate allele 
+  ## Sun -- summary stat direction of effect corresponds to A1 
+  ## In my study -- effect allele is A2 
+
+colnames(ol_sun)[colnames(ol_sun) == 'a0'] <- 'A1_Sun'
+colnames(ol_sun)[colnames(ol_sun) == 'a1'] <- 'A2_Sun'
+colnames(ol_sun)[colnames(ol_sun) == 'Assay.Target'] <- 'Assay.Target_Sun'
+colnames(ol_sun)[colnames(ol_sun) == 'OlinkID'] <- 'OlinkID_Sun'
+colnames(ol_sun)[colnames(ol_sun) == 'BETA..discovery..wrt..A1.'] <- 'BETA_UKB'
+colnames(ol_sun)[colnames(ol_sun) == 'SE..discovery.'] <- 'SE_Sun'
+colnames(ol_sun)[colnames(ol_sun) == 'log10.p...discovery.'] <- 'log10PVal_UKB'
+
+
+# Add chr prefix to chromosomes to use for matching to my data
+ol_sun <- ol_sun %>%
+  mutate(CHROM = paste0("chr", CHROM))
+
+
+ol_sun$Lead_UKB_Olink_Sun<-paste0(ol_sun$chrpos_id_b38, ":", ol_sun$A1_Sun, ":", ol_sun$A2_Sun)
+
+
+variant_key_for_sun_lookups_olink<-dat%>%filter(lead_olink==TRUE)%>%
+  distinct(cs_id_olink, variant_id, chr, pos, A1, A2, OlinkID, UniProt)
+
+variant_key_for_sun_lookups_soma<-dat%>%filter(lead_soma==TRUE)%>%
+  distinct(cs_id_soma, variant_id, chr, pos, A1, A2, UniProt)
+
+
+variant_key_for_sun_lookups_olink$pos<-as.numeric(variant_key_for_sun_lookups_olink$pos)
+variant_key_for_sun_lookups_soma$pos<-as.numeric(variant_key_for_sun_lookups_soma$pos)
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_sun_lookups_olink$Region_Start_Olink<-variant_key_for_sun_lookups_olink$pos-500000
+variant_key_for_sun_lookups_olink$Region_End_Olink<-variant_key_for_sun_lookups_olink$pos+500000
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_sun_lookups_soma$Region_Start_Soma<-variant_key_for_sun_lookups_soma$pos-500000
+variant_key_for_sun_lookups_soma$Region_End_Soma<-variant_key_for_sun_lookups_soma$pos+500000
+
+
+sun_lookups_olink <- full_join(variant_key_for_sun_lookups_olink, ol_sun, by=c("UniProt", "chr"="CHROM")) %>%
+  filter(`GENPOS..hg38.` >= Region_Start_Olink & `GENPOS..hg38.` <= Region_End_Olink) %>%
+  mutate(Olink_Lead_Matches_UKB_Lead_Sun = ifelse(any(variant_id == Lead_UKB_Olink_Sun), TRUE, FALSE)) %>%
+  group_by(cs_id_olink) %>% # Annotate olink cs regions containing UKB reported pQTL 
+  mutate(Olink_CS_Region_Contains_UKB_transpQTL = ifelse(!is.na(cs_id_olink) & any(!is.na(Lead_UKB_Olink_Sun)), TRUE, FALSE)) %>%
+  mutate(Olink_CS_Region_Contains_N_Lead_UKB_Variants = ifelse(!is.na(cs_id_olink), n_distinct(Lead_UKB_Olink_Sun), NA)) %>%
+  mutate(Olink_CS_Region_Contains_Matching_UKB_Lead = ifelse(!is.na(cs_id_olink) & any(variant_id == Lead_UKB_Olink_Sun), n_distinct(Lead_UKB_Olink_Sun), NA)) %>%
+  mutate(Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL = ifelse(any(!is.na(Olink_Lead_Matches_UKB_Lead_Sun) & Variant_Associated_with_5_or_more_OlinkIDs_in_UKB == TRUE), TRUE, FALSE)) %>%
+  mutate(Olink_CS_Region_Contains_N_Lead_UKB_Variants = ifelse(!is.na(cs_id_olink), n_distinct(Lead_UKB_Olink_Sun), NA)) %>%
+  mutate(Olink_CS_Region_Contains_Matching_UKB_Lead = ifelse(!is.na(cs_id_olink) & any(variant_id == Lead_UKB_Olink_Sun), n_distinct(Lead_UKB_Olink_Sun), NA)) %>%
+  mutate(UKB_Lead_Variants_in_Olink_CS_Region = ifelse(!is.na(cs_id_olink), toString(unique(Lead_UKB_Olink_Sun)), NA)) %>%
+  mutate(UKB_Lead_Variants_in_Olink_CS_Region_Protein_Associations = ifelse(!is.na(cs_id_olink), paste(unique(Proteins_UKB_Lead_Variant_Associated_With_in_Trans), collapse = "|"), NA)) %>%
+  mutate(UKB_Lead_Variants_in_Olink_CS_Region_BETA_UKB = ifelse(!is.na(cs_id_olink), paste(unique(BETA_UKB), collapse = "|"), NA)) %>%
+  mutate(UKB_Lead_Variants_in_Olink_CS_Region_PVAL_UKB = ifelse(!is.na(cs_id_olink), paste(unique(log10PVal_UKB), collapse = "|"), NA)) %>%
+  mutate(Pleiotropic_UKB_Variants_in_Olink_CS_Region = ifelse(!is.na(cs_id_olink) & Variant_Associated_with_5_or_more_OlinkIDs_in_UKB == TRUE, 
+      paste(unique(Lead_UKB_Olink_Sun[Variant_Associated_with_5_or_more_OlinkIDs_in_UKB == TRUE]), collapse = ", "), NA)) %>%
+  ungroup() %>%
+  select(cs_id_olink, 
+         Olink_CS_Region_Contains_UKB_transpQTL, 
+         Olink_CS_Region_Contains_N_Lead_UKB_Variants, 
+         Olink_CS_Region_Contains_Matching_UKB_Lead, 
+         Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL, 
+         UKB_Lead_Variants_in_Olink_CS_Region, 
+         UKB_Lead_Variants_in_Olink_CS_Region_Protein_Associations, 
+         UKB_Lead_Variants_in_Olink_CS_Region_BETA_UKB, 
+         UKB_Lead_Variants_in_Olink_CS_Region_PVAL_UKB, 
+         Pleiotropic_UKB_Variants_in_Olink_CS_Region)
+
+sun_lookups_soma<-full_join(variant_key_for_sun_lookups_soma, ol_sun, by=c("UniProt", "chr"="CHROM"))%>%
+  filter(`GENPOS..hg38.`>=Region_Start_Soma & `GENPOS..hg38.`<=Region_End_Soma)%>%
+  mutate(Soma_Lead_Matches_UKB_Lead_Sun=ifelse(any(variant_id==Lead_UKB_Olink_Sun), TRUE, FALSE))%>%
+  group_by(cs_id_soma)%>% # Annotate somascan cs regions containing UKB reported pQTL 
+  mutate(Soma_CS_Region_Contains_UKB_transpQTL=ifelse(!is.na(cs_id_soma) & any(!is.na(Lead_UKB_Olink_Sun)), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_Contains_N_Lead_UKB_Variants=ifelse(!is.na(cs_id_soma), n_distinct(Lead_UKB_Olink_Sun), NA))%>%
+  mutate(Soma_CS_Region_Contains_Matching_UKB_Lead=ifelse(!is.na(cs_id_soma) & any(variant_id==Lead_UKB_Olink_Sun), n_distinct(Lead_UKB_Olink_Sun), NA))%>%
+  mutate(Soma_CS_Region_Contains_Pleiotropic_UKB_pQTL=ifelse(any(!is.na(Soma_Lead_Matches_UKB_Lead_Sun) & Variant_Associated_with_5_or_more_OlinkIDs_in_UKB==TRUE), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_Contains_N_Lead_UKB_Variants=ifelse(!is.na(cs_id_soma), n_distinct(Lead_UKB_Olink_Sun), NA))%>%
+  mutate(Soma_CS_Region_Contains_Matching_UKB_Lead=ifelse(!is.na(cs_id_soma) & any(variant_id==Lead_UKB_Olink_Sun), n_distinct(Lead_UKB_Olink_Sun), NA))%>%
+  mutate(UKB_Lead_Variants_in_Soma_CS_Region=ifelse(!is.na(cs_id_soma),toString(unique(Lead_UKB_Olink_Sun)), NA))%>%
+  mutate(UKB_Lead_Variants_in_Soma_CS_Region_Protein_Associations=ifelse(!is.na(cs_id_soma),paste(unique(Proteins_UKB_Lead_Variant_Associated_With_in_Trans), collapse = "|"), NA))%>%
+  mutate(UKB_Lead_Variants_in_Soma_CS_Region_BETA_UKB=ifelse(!is.na(cs_id_soma),paste(unique(BETA_UKB), collapse = "|"), NA))%>%
+  mutate(UKB_Lead_Variants_in_Soma_CS_Region_PVAL_UKB=ifelse(!is.na(cs_id_soma),paste(unique(log10PVal_UKB), collapse = "|"), NA))%>%
+  mutate(Pleiotropic_UKB_Variants_in_Soma_CS_Region = ifelse(!is.na(cs_id_soma) & Variant_Associated_with_5_or_more_OlinkIDs_in_UKB == TRUE, 
+      paste(unique(Lead_UKB_Olink_Sun[Variant_Associated_with_5_or_more_OlinkIDs_in_UKB == TRUE]), collapse = ", "), NA))%>%
+  ungroup()%>%
+  select(cs_id_soma, 
+         Soma_CS_Region_Contains_UKB_transpQTL, 
+         Soma_CS_Region_Contains_N_Lead_UKB_Variants, 
+         Soma_CS_Region_Contains_Matching_UKB_Lead, 
+         Soma_CS_Region_Contains_Pleiotropic_UKB_pQTL, 
+         UKB_Lead_Variants_in_Soma_CS_Region, 
+         UKB_Lead_Variants_in_Soma_CS_Region_Protein_Associations, 
+         UKB_Lead_Variants_in_Soma_CS_Region_BETA_UKB, 
+         UKB_Lead_Variants_in_Soma_CS_Region_PVAL_UKB, 
+         Pleiotropic_UKB_Variants_in_Soma_CS_Region)
+
+
+dat<-left_join(dat, sun_lookups_olink)
+
+
+dat<-left_join(dat, sun_lookups_soma)
+
+dat<-dat%>%
+  group_by(region_id_soma)%>%
+  mutate(Soma_transpQTL_Region_Contains_UKB_pQTL=ifelse(!is.na(region_id_soma) & any(!is.na(Soma_CS_Region_Contains_N_Lead_UKB_Variants)), TRUE, FALSE))%>%
+  mutate(Soma_transpQTL_Region_Contains_Pleiotropic_UKB_pQTL=ifelse(!is.na(region_id_soma) & any(Soma_CS_Region_Contains_Pleiotropic_UKB_pQTL==TRUE, na.rm=TRUE), TRUE, FALSE))%>%
+  ungroup() %>%
+  
+  group_by(region_id_olink)%>%
+  mutate(Olink_transpQTL_Region_Contains_UKB_pQTL=ifelse(!is.na(region_id_olink) & any(!is.na(Olink_CS_Region_Contains_N_Lead_UKB_Variants)), TRUE, FALSE))%>%
+  mutate(Olink_transpQTL_Region_Contains_Pleiotropic_UKB_pQTL=ifelse(!is.na(region_id_olink) & any(Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL==TRUE, na.rm=TRUE), TRUE, FALSE))%>%
+  ungroup()
+
+```
+
+
+```{r}
+### INTEGRATE deCODE ET AL REPORTED SomaScan pQTL ASSOCIATIONS
+
+# delete this line before running for real -- file is read in at top so it's unnecessary
+#ss_fer<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/deCODE_2021_soma_iceland_pqtl_sumstats/deCODE_2021_soma_cispqtl_lead_variants_ST02.txt')
+
+## filter data down to trans-pQTL and format variant ids. variants are reported in hg38 -- see readme
+ss_fer<-ss_fer%>%
+  filter(cis..trans=="trans")%>%
+ # mutate(CHR_POS = paste0(`chr..var..`, ":", `pos..var..`))%>%
+  mutate(SeqId = paste0("seq.", SeqId))%>%
+  mutate(SeqId = gsub("_", ".", SeqId)) %>%
+  mutate(Lead_Iceland_Soma_Fer = paste0(`chr..var..`, ":",`pos..var..`,":", Amaj, ":", Amin)) %>%
+  group_by(Lead_Iceland_Soma_Fer)%>%
+  mutate(N_SeqIds_deCODE_Lead_Variant_Associated_With_in_Trans=n_distinct(SeqId))%>%
+  mutate(SeqIds_deCODE_Lead_Variant_Associated_With_in_Trans=toString(unique(SeqId)))%>%
+  mutate(N_Proteins_deCODE_Lead_Variant_Associated_With_in_Trans=n_distinct(UniProt))%>%
+  mutate(Proteins_deCODE_Lead_Variant_Associated_With_in_Trans=toString(unique(gene...prot..)))%>%
+  mutate(Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE=ifelse(N_Proteins_deCODE_Lead_Variant_Associated_With_in_Trans>=5, TRUE, FALSE))%>%
+  ungroup()%>%
+  dplyr::select(Lead_Iceland_Soma_Fer, `chr..var..`, `pos..var..`, SeqId, Amin, Amaj, beta..adj.., X.Log10.P...adj.., UniProt, 
+                N_SeqIds_deCODE_Lead_Variant_Associated_With_in_Trans, SeqIds_deCODE_Lead_Variant_Associated_With_in_Trans,
+                N_Proteins_deCODE_Lead_Variant_Associated_With_in_Trans, Proteins_deCODE_Lead_Variant_Associated_With_in_Trans,
+                Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE)
+
+colnames(ss_fer)[colnames(ss_fer) == 'Amaj'] <- 'A1_Fer'
+colnames(ss_fer)[colnames(ss_fer) == 'Amin'] <- 'A2_Fer'
+colnames(ss_fer)[colnames(ss_fer) == 'beta..adj..'] <- 'BETA_deCODE'
+colnames(ss_fer)[colnames(ss_fer) == 'X.Log10.P...adj..'] <- 'PVAL_deCODE'
+
+# filter data down to lead variants for region based look-ups 
+variant_key_for_fer_lookups<-dat%>%filter(lead_soma==TRUE)%>%
+  distinct(cs_id_soma, variant_id, chr, pos, A1, A2, SeqId_Soma, UniProt)
+
+variant_key_for_fer_lookups_olink<-dat%>%filter(lead_olink==TRUE)%>%
+  distinct(cs_id_olink, variant_id, chr, pos, A1, A2, UniProt)
+
+variant_key_for_fer_lookups$pos<-as.numeric(variant_key_for_fer_lookups$pos)
+variant_key_for_fer_lookups_olink$pos<-as.numeric(variant_key_for_fer_lookups_olink$pos)
+
+# Define region start -- define 500,000 base window from lead
+variant_key_for_fer_lookups$Region_Start_Soma<-variant_key_for_fer_lookups$pos-500000
+variant_key_for_fer_lookups$Region_End_Soma<-variant_key_for_fer_lookups$pos+500000
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_fer_lookups_olink$Region_Start_Olink<-variant_key_for_fer_lookups_olink$pos-500000
+variant_key_for_fer_lookups_olink$Region_End_Olink<-variant_key_for_fer_lookups_olink$pos+500000
+
+
+fer_lookups<-full_join(variant_key_for_fer_lookups, ss_fer, by=c("SeqId_Soma"="SeqId", "chr"="chr..var..", "UniProt"))
+fer_lookups_olink<-full_join(variant_key_for_fer_lookups_olink, ss_fer, by=c("UniProt", "chr"="chr..var.."))
+
+fer_lookups<-fer_lookups%>%filter(`pos..var..`>=Region_Start_Soma & `pos..var..`<=Region_End_Soma)%>%
+  select(-`pos..var..`, -`A2_Fer`, -`A1_Fer`)%>%
+  group_by(cs_id_soma)%>%
+  mutate(Soma_CS_Region_Contains_deCODE_transpQTL=ifelse(!is.na(cs_id_soma) & any(!is.na(Lead_Iceland_Soma_Fer)), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_Contains_N_Lead_deCODE_Variants=ifelse(!is.na(cs_id_soma), n_distinct(Lead_Iceland_Soma_Fer), NA))%>%
+  mutate(Soma_CS_Region_Contains_Matching_deCODE_Lead=ifelse(!is.na(cs_id_soma) & any(variant_id==Lead_Iceland_Soma_Fer), n_distinct(Lead_Iceland_Soma_Fer), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Soma_CS_Region=ifelse(!is.na(cs_id_soma),toString(unique(Lead_Iceland_Soma_Fer)), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Soma_CS_Region_Protein_Associations=ifelse(!is.na(cs_id_soma),paste(unique(Proteins_deCODE_Lead_Variant_Associated_With_in_Trans), collapse = "|"), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Soma_CS_Region_BETA_deCODE=ifelse(!is.na(cs_id_soma),paste(unique(BETA_deCODE), collapse = "|"), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Soma_CS_Region_PVAL_deCODE=ifelse(!is.na(cs_id_soma),paste(unique(PVAL_deCODE), collapse = "|"), NA))%>%
+  mutate(Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants=ifelse(!is.na(cs_id_soma) & any(Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE==TRUE), TRUE, FALSE))%>%
+  mutate(Pleiotropic_deCODE_Variants_in_Soma_CS_Region = ifelse(!is.na(cs_id_soma) & Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE == TRUE, 
+      paste(unique(Lead_Iceland_Soma_Fer[Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE == TRUE]), collapse = ", "), NA))%>%
+  ungroup()%>%
+  distinct(cs_id_soma, .keep_all = T)%>%
+  select(cs_id_soma, Soma_CS_Region_Contains_deCODE_transpQTL, 
+         Soma_CS_Region_Contains_N_Lead_deCODE_Variants, 
+         Soma_CS_Region_Contains_Matching_deCODE_Lead, deCODE_Lead_Variants_in_Soma_CS_Region, 
+         deCODE_Lead_Variants_in_Soma_CS_Region_Protein_Associations,
+         deCODE_Lead_Variants_in_Soma_CS_Region_BETA_deCODE, deCODE_Lead_Variants_in_Soma_CS_Region_PVAL_deCODE, 
+         Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants, Pleiotropic_deCODE_Variants_in_Soma_CS_Region)
+
+fer_lookups_olink<-fer_lookups_olink%>%filter(`pos..var..`>=Region_Start_Olink & `pos..var..`<=Region_End_Olink)%>%
+  select(-`pos..var..`, -`A2_Fer`, -`A1_Fer`)%>%
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_Region_Contains_deCODE_transpQTL=ifelse(!is.na(cs_id_olink) & any(!is.na(Lead_Iceland_Soma_Fer)), TRUE, FALSE))%>%
+  mutate(Olink_CS_Region_Contains_N_Lead_deCODE_Variants=ifelse(!is.na(cs_id_olink), n_distinct(Lead_Iceland_Soma_Fer), NA))%>%
+  mutate(Olink_CS_Region_Contains_Matching_deCODE_Lead=ifelse(!is.na(cs_id_olink) & any(variant_id==Lead_Iceland_Soma_Fer), n_distinct(Lead_Iceland_Soma_Fer), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Olink_CS_Region=ifelse(!is.na(cs_id_olink),toString(unique(Lead_Iceland_Soma_Fer)), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Olink_CS_Region_Protein_Associations=ifelse(!is.na(cs_id_olink),paste(unique(Proteins_deCODE_Lead_Variant_Associated_With_in_Trans), collapse = "|"), NA))%>%
+    mutate(deCODE_Lead_Variants_in_Olink_CS_Region_BETA_deCODE=ifelse(!is.na(cs_id_olink),paste(unique(BETA_deCODE), collapse = "|"), NA))%>%
+  mutate(deCODE_Lead_Variants_in_Olink_CS_Region_PVAL_deCODE=ifelse(!is.na(cs_id_olink),paste(unique(PVAL_deCODE), collapse = "|"), NA))%>%
+  mutate(Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants=ifelse(!is.na(cs_id_olink) & any(Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE==TRUE), TRUE, FALSE))%>%
+  mutate(Pleiotropic_deCODE_Variants_in_Olink_CS_Region = ifelse(!is.na(cs_id_olink) & Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE == TRUE, 
+      paste(unique(Lead_Iceland_Soma_Fer[Variant_Associated_with_5_or_more_Proteins_in_Trans_deCODE == TRUE]), collapse = ", "), NA))%>%
+  ungroup()%>%
+  distinct(cs_id_olink, .keep_all = T)%>%
+  select(cs_id_olink, Olink_CS_Region_Contains_deCODE_transpQTL,
+         Olink_CS_Region_Contains_N_Lead_deCODE_Variants, Olink_CS_Region_Contains_Matching_deCODE_Lead, deCODE_Lead_Variants_in_Olink_CS_Region, 
+         deCODE_Lead_Variants_in_Olink_CS_Region_Protein_Associations,
+         deCODE_Lead_Variants_in_Olink_CS_Region_BETA_deCODE, deCODE_Lead_Variants_in_Olink_CS_Region_PVAL_deCODE, 
+         Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants, Pleiotropic_deCODE_Variants_in_Olink_CS_Region)
+
+
+
+dat<-left_join(dat, fer_lookups)
+
+dat<-left_join(dat, fer_lookups_olink)
+
+
+dat<-dat%>%
+  group_by(region_id_soma)%>%
+  mutate(Soma_transpQTL_Region_Contains_deCODE_pQTL=ifelse(!is.na(region_id_soma) & any(!is.na(Soma_CS_Region_Contains_N_Lead_deCODE_Variants)), TRUE, FALSE))%>%
+  mutate(Soma_transpQTL_Region_Contains_Pleiotropic_deCODE_pQTL=ifelse(!is.na(region_id_soma) & any(Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants==TRUE, na.rm=TRUE), TRUE, FALSE))%>%
+  ungroup() %>%
+  
+  group_by(region_id_olink)%>%
+  mutate(Olink_transpQTL_Region_Contains_deCODE_pQTL=ifelse(!is.na(region_id_olink) & any(!is.na(Olink_CS_Region_Contains_N_Lead_deCODE_Variants)), TRUE, FALSE))%>%
+  mutate(Olink_transpQTL_Region_Contains_Pleiotropic_deCODE_pQTL=ifelse(!is.na(region_id_olink) & any(Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants==TRUE, na.rm=TRUE), TRUE, FALSE))%>%
+  ungroup()
+
+```
+
+
+
+```{r}
+#### Redo MS-PQTL Look-ups with Region Based Approach 
+### Suhre et al Study 1 -- QM Diab
+
+# Make summary dataframes to perform region-based look-ups with
+variant_key_for_pqtl1_lookups_olink<-dat%>%filter(lead_olink==TRUE)%>%
+  distinct(cs_id_olink, variant_id, Entrez.Gene.Name, chr, pos_hg19, A1, A2, UniProt)
+
+variant_key_for_pqtl1_lookups_soma<-dat%>%filter(lead_soma==TRUE)%>%
+  distinct(cs_id_soma, variant_id, Entrez.Gene.Name, chr, pos_hg19, A1, A2, UniProt)
+
+
+variant_key_for_pqtl1_lookups_olink$pos_hg19<-as.numeric(variant_key_for_pqtl1_lookups_olink$pos_hg19)
+variant_key_for_pqtl1_lookups_soma$pos_hg19<-as.numeric(variant_key_for_pqtl1_lookups_soma$pos_hg19)
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_pqtl1_lookups_olink$Region_Start_Olink<-variant_key_for_pqtl1_lookups_olink$pos_hg19-500000
+variant_key_for_pqtl1_lookups_olink$Region_End_Olink<-variant_key_for_pqtl1_lookups_olink$pos_hg19+500000
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_pqtl1_lookups_soma$Region_Start_Soma<-variant_key_for_pqtl1_lookups_soma$pos_hg19-500000
+variant_key_for_pqtl1_lookups_soma$Region_End_Soma<-variant_key_for_pqtl1_lookups_soma$pos_hg19+500000
+
+## Format MS-pQTL input data for lookups 
+## MS-pQTL leads
+mspqtl1_leads <- mspqtl1_leads %>% 
+        tidyr::separate(col=SNP, 
+        into=c("chr_hg19", "pos_hg19", "ref_hg19", "alt_hg19"), sep=":")
+
+# Format hg19 SNP ID for merging
+mspqtl1_leads$id_b37<-paste0(mspqtl1_leads$chr_hg19, ":", mspqtl1_leads$pos_hg19)
+
+# dplyr::select desired columns 
+mspqtl1_leads<-mspqtl1_leads%>%dplyr::select(chr_hg19, pos_hg19, id_b37, Gene, UniProtID, beta, p.value)
+
+# Add prefix to column names 
+colnames(mspqtl1_leads)[2:ncol(mspqtl1_leads)] <- paste0("msPQTL_QMDiab_", colnames(mspqtl1_leads)[2:ncol(mspqtl1_leads)])
+mspqtl1_leads$chr_hg19 <- paste0("chr", mspqtl1_leads$chr_hg19)
+
+
+
+### MERGE IN MS-pQTL Leads ### 
+# Merge with 14 MS pQTL Leads from study 1 
+variant_key_for_pqtl1_lookups_soma<-full_join(variant_key_for_pqtl1_lookups_soma, mspqtl1_leads, by=c("chr"="chr_hg19"))%>%
+  filter(`msPQTL_QMDiab_pos_hg19`>=Region_Start_Soma & `msPQTL_QMDiab_pos_hg19`<=Region_End_Soma)%>%
+  filter(!is.na(msPQTL_QMDiab_id_b37))%>%
+  mutate(SNP_is_QMDiab_MS_pQTL_for_Same_Protein=ifelse(pos_hg19==msPQTL_QMDiab_pos_hg19 & Entrez.Gene.Name==msPQTL_QMDiab_Gene, TRUE, FALSE))%>%
+  
+  group_by(cs_id_soma)%>%
+  mutate(Soma_CS_contains_QMDiab_MS_trans_pQTL_for_Same_Protein=ifelse(any(SNP_is_QMDiab_MS_pQTL_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_contains_QMDiab_MS_trans_pQTL_for_Same_Protein=ifelse(any(Entrez.Gene.Name==msPQTL_QMDiab_Gene), TRUE, FALSE))%>%
+  mutate(Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS=toString(msPQTL_QMDiab_Gene))%>%
+  mutate(Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS_QMDiab_Beta=toString(msPQTL_QMDiab_beta))%>%
+  mutate(Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS_QMDiab_Pvalue=toString(msPQTL_QMDiab_p.value))%>%
+  mutate(N_Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS=n_distinct(msPQTL_QMDiab_Gene))%>%
+  ungroup()%>%
+  distinct(cs_id_soma, Soma_CS_contains_QMDiab_MS_trans_pQTL_for_Same_Protein, Soma_CS_Region_contains_QMDiab_MS_trans_pQTL_for_Same_Protein, Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS, N_Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS, Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS_QMDiab_Beta, Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS_QMDiab_Pvalue)
+
+
+variant_key_for_pqtl1_lookups_olink<-full_join(variant_key_for_pqtl1_lookups_olink, mspqtl1_leads, by=c("chr"="chr_hg19"))%>%
+  filter(`msPQTL_QMDiab_pos_hg19`>=Region_Start_Olink & `msPQTL_QMDiab_pos_hg19`<=Region_End_Olink)%>%
+  filter(!is.na(msPQTL_QMDiab_id_b37))%>%
+  mutate(SNP_is_QMDiab_MS_pQTL_for_Same_Protein=ifelse(pos_hg19==msPQTL_QMDiab_pos_hg19 & Entrez.Gene.Name==msPQTL_QMDiab_Gene, TRUE, FALSE))%>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_contains_QMDiab_MS_trans_pQTL_for_Same_Protein=ifelse(any(SNP_is_QMDiab_MS_pQTL_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Olink_CS_Region_contains_QMDiab_MS_trans_pQTL_for_Same_Protein=ifelse(any(Entrez.Gene.Name==msPQTL_QMDiab_Gene), TRUE, FALSE))%>%
+  mutate(Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS=toString(msPQTL_QMDiab_Gene))%>%
+  mutate(Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS_QMDiab_Beta=toString(msPQTL_QMDiab_beta))%>%
+  mutate(Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS_QMDiab_Pvalue=toString(msPQTL_QMDiab_p.value))%>%
+  mutate(N_Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS=n_distinct(msPQTL_QMDiab_Gene))%>%
+  ungroup()%>%
+  distinct(cs_id_olink, Olink_CS_contains_QMDiab_MS_trans_pQTL_for_Same_Protein, Olink_CS_Region_contains_QMDiab_MS_trans_pQTL_for_Same_Protein, Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS, N_Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS, Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS_QMDiab_Beta, Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS_QMDiab_Pvalue)
+
+
+dat<-left_join(dat, variant_key_for_pqtl1_lookups_olink)
+dat<-left_join(dat, variant_key_for_pqtl1_lookups_soma)
+```
+
+
+```{r}
+#### Redo MS-PAV Look-ups with Region Based Approach 
+### Suhre et al Study 1 -- QM Diab
+
+### MS-PAV leads 
+colnames(mspav1_leads)[colnames(mspav1_leads) == 'SNP_b37'] <- 'id_b37'
+colnames(mspav1_leads)[colnames(mspav1_leads) == 'chromosome'] <- 'chr_hg19'
+colnames(mspav1_leads)[colnames(mspav1_leads) == 'start_pos'] <- 'pos_hg19'
+
+# dplyr::select desired columns 
+mspav1_leads<-mspav1_leads%>%dplyr::select(chr_hg19, pos_hg19, id_b37, SYMBOL, UniProtID, Peptide.Class, Peptide.Type, bestP, bestBeta)
+
+# Add prefix to column names 
+colnames(mspav1_leads)[2:ncol(mspav1_leads)] <- paste0("msPAV_QMDiab_", colnames(mspav1_leads)[2:ncol(mspav1_leads)])
+mspav1_leads$chr_hg19 <- paste0("chr", mspav1_leads$chr_hg19)
+
+variant_key_for_pav1_lookups_olink<-dat%>%filter(lead_olink==TRUE)%>%
+  distinct(cs_id_olink, variant_id, Entrez.Gene.Name, chr, pos_hg19, A1, A2, UniProt) 
+
+variant_key_for_pav1_lookups_soma<-dat%>%filter(lead_soma==TRUE)%>%
+  distinct(cs_id_soma, variant_id, Entrez.Gene.Name, chr, pos_hg19, A1, A2, UniProt)
+
+
+variant_key_for_pav1_lookups_olink$pos_hg19<-as.numeric(variant_key_for_pav1_lookups_olink$pos_hg19)
+variant_key_for_pav1_lookups_soma$pos_hg19<-as.numeric(variant_key_for_pav1_lookups_soma$pos_hg19)
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_pav1_lookups_olink$Region_Start_Olink<-variant_key_for_pav1_lookups_olink$pos_hg19-500000
+variant_key_for_pav1_lookups_olink$Region_End_Olink<-variant_key_for_pav1_lookups_olink$pos_hg19+500000
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_pav1_lookups_soma$Region_Start_Soma<-variant_key_for_pav1_lookups_soma$pos_hg19-500000
+variant_key_for_pav1_lookups_soma$Region_End_Soma<-variant_key_for_pav1_lookups_soma$pos_hg19+500000
+
+### MERGE IN MS-PAV Leads ### 
+# Merge with MS _PAV Leads from study 1  -- these reflect suggested intereference signals
+variant_key_for_pav1_lookups_soma<-full_join(variant_key_for_pav1_lookups_soma, mspav1_leads, by=c("chr"="chr_hg19"))%>%
+  filter(`msPAV_QMDiab_pos_hg19`>=Region_Start_Soma & `msPAV_QMDiab_pos_hg19`<=Region_End_Soma)%>%
+  filter(!is.na(msPAV_QMDiab_id_b37))%>%
+  mutate(SNP_is_QMDiab_MS_PAV_for_Same_Protein=ifelse(pos_hg19 == msPAV_QMDiab_pos_hg19 & UniProt==msPAV_QMDiab_UniProtID, TRUE, FALSE))%>%
+  
+  group_by(cs_id_soma)%>%
+  mutate(Soma_CS_contains_QMDiab_MS_PAV_for_Same_Protein=ifelse(any(SNP_is_QMDiab_MS_PAV_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein=ifelse(any(UniProt==msPAV_QMDiab_UniProtID), TRUE, FALSE))%>%
+  mutate(Proteins_with_QMDiab_MS_PAV_in_Soma_CS=toString(msPAV_QMDiab_SYMBOL))%>%
+  mutate(N_Proteins_with_QMDiab_MS_PAV_in_Soma_CS=n_distinct(msPAV_QMDiab_SYMBOL))%>%
+  mutate(Proteins_with_QMDiab_MS_PAV_in_Soma_CS_QMDiab_Beta=toString(msPAV_QMDiab_bestBeta))%>%
+  mutate(Proteins_with_QMDiab_MS_PAV_in_Soma_CS_QMDiab_Pvalue=toString(msPAV_QMDiab_bestP))%>%
+  mutate(N_Proteins_with_QMDiab_MS_PAV_in_Soma_CS=n_distinct(msPAV_QMDiab_SYMBOL))%>%
+  ungroup()%>%
+  distinct(cs_id_soma, Soma_CS_contains_QMDiab_MS_PAV_for_Same_Protein, 
+           Soma_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein,
+           Proteins_with_QMDiab_MS_PAV_in_Soma_CS, 
+           N_Proteins_with_QMDiab_MS_PAV_in_Soma_CS, 
+           Proteins_with_QMDiab_MS_PAV_in_Soma_CS_QMDiab_Beta, 
+           Proteins_with_QMDiab_MS_PAV_in_Soma_CS_QMDiab_Pvalue)
+
+
+variant_key_for_pav1_lookups_olink<-full_join(variant_key_for_pav1_lookups_olink, mspav1_leads, by=c("chr"="chr_hg19"))%>%
+  filter(`msPAV_QMDiab_pos_hg19`>=Region_Start_Olink & `msPAV_QMDiab_pos_hg19`<=Region_End_Olink)%>%
+  filter(!is.na(msPAV_QMDiab_id_b37))%>%
+  mutate(SNP_is_QMDiab_MS_PAV_for_Same_Protein=ifelse(pos_hg19 == msPAV_QMDiab_pos_hg19 & UniProt==msPAV_QMDiab_UniProtID, TRUE, FALSE))%>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_contains_QMDiab_MS_PAV_for_Same_Protein=ifelse(any(SNP_is_QMDiab_MS_PAV_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Olink_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein=ifelse(any(UniProt==msPAV_QMDiab_UniProtID), TRUE, FALSE))%>%
+  mutate(Proteins_with_QMDiab_MS_PAV_in_Olink_CS=toString(msPAV_QMDiab_SYMBOL))%>%
+  mutate(N_Proteins_with_QMDiab_MS_PAV_in_Olink_CS=n_distinct(msPAV_QMDiab_SYMBOL))%>%
+  mutate(Proteins_with_QMDiab_MS_PAV_in_Olink_CS_QMDiab_Beta=toString(msPAV_QMDiab_bestBeta))%>%
+  mutate(Proteins_with_QMDiab_MS_PAV_in_Olink_CS_QMDiab_Pvalue=toString(msPAV_QMDiab_bestP))%>%
+  mutate(N_Proteins_with_QMDiab_MS_PAV_in_Olink_CS=n_distinct(msPAV_QMDiab_SYMBOL))%>%
+  ungroup()%>%
+  distinct(cs_id_olink, Olink_CS_contains_QMDiab_MS_PAV_for_Same_Protein, 
+           Olink_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein,
+           Proteins_with_QMDiab_MS_PAV_in_Olink_CS, 
+           N_Proteins_with_QMDiab_MS_PAV_in_Olink_CS, 
+           Proteins_with_QMDiab_MS_PAV_in_Olink_CS_QMDiab_Beta, 
+           Proteins_with_QMDiab_MS_PAV_in_Olink_CS_QMDiab_Pvalue)
+
+
+
+
+dat<-left_join(dat, variant_key_for_pav1_lookups_olink)
+dat<-left_join(dat, variant_key_for_pav1_lookups_soma)
+
+```
+
+```{r}
+#### Redo MS-pQTL Look-ups with Region Based Approach  --- INFLATED N ROWS 
+### Suhre et al Study 2 -- Tarkin
+
+# All MS-pQTL leads
+#mspqtl2_leads<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/suhre_2024_MS_pQTL_sumstats_paper2/suhre_MS_proteomics_supplement_june2024_st2_ms_pqtl.txt')
+
+# Make summary dataframes to perform region-based look-ups with
+variant_key_for_pqtl2_lookups_olink<-dat%>%filter(lead_olink==TRUE)%>%
+  distinct(cs_id_olink, variant_id, Entrez.Gene.Name, chr, pos_hg19, A1, A2, UniProt)
+
+variant_key_for_pqtl2_lookups_soma<-dat%>%filter(lead_soma==TRUE)%>%
+  distinct(cs_id_soma, variant_id, Entrez.Gene.Name, chr, pos_hg19, A1, A2, UniProt)
+
+
+#### FORMAT AN hg19 SNP ID FOR MERGING ####
+
+# MS-PQTL Leads
+mspqtl2_leads <- mspqtl2_leads %>% 
+        tidyr::separate(col=SNP, 
+        into=c("chr_hg19", "pos_hg19", "ref_hg19", "alt_hg19"), sep=":")
+
+mspqtl2_leads$id_b37<-paste0(mspqtl2_leads$chr_hg19, ':', mspqtl2_leads$pos_hg19)
+
+# dplyr::select desired columns
+mspqtl2_leads<-mspqtl2_leads%>%dplyr::select(chr_hg19, pos_hg19, id_b37, protein_names, mapped.UniProtID, cis, BETA, STAT, P)
+
+# Add prefix to column names 
+colnames(mspqtl2_leads)[-1] <- paste0("mspQTL_Tarkin_", colnames(mspqtl2_leads)[-1])
+
+
+variant_key_for_pqtl2_lookups_olink$pos_hg19<-as.numeric(variant_key_for_pqtl2_lookups_olink$pos_hg19)
+variant_key_for_pqtl2_lookups_soma$pos_hg19<-as.numeric(variant_key_for_pqtl2_lookups_soma$pos_hg19)
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_pqtl2_lookups_olink$Region_Start_Olink<-variant_key_for_pqtl2_lookups_olink$pos_hg19-500000
+variant_key_for_pqtl2_lookups_olink$Region_End_Olink<-variant_key_for_pqtl2_lookups_olink$pos_hg19+500000
+
+
+# Define region start -- 500,000 base window from lead
+variant_key_for_pqtl2_lookups_soma$Region_Start_Soma<-variant_key_for_pqtl2_lookups_soma$pos_hg19-500000
+variant_key_for_pqtl2_lookups_soma$Region_End_Soma<-variant_key_for_pqtl2_lookups_soma$pos_hg19+500000
+
+
+mspqtl2_leads$chr_hg19 <- paste0("chr", mspqtl2_leads$chr_hg19)
+
+
+### MERGE IN MS-pQTL Leads ### 
+# Merge with MS pQTL Leads from study 2
+variant_key_for_pqtl2_lookups_soma<-full_join(variant_key_for_pqtl2_lookups_soma, mspqtl2_leads, by=c("chr"="chr_hg19"))%>%
+  filter(`mspQTL_Tarkin_pos_hg19`>=Region_Start_Soma & `mspQTL_Tarkin_pos_hg19`<=Region_End_Soma)%>%
+  filter(!is.na(mspQTL_Tarkin_id_b37))%>%
+  mutate(SNP_is_Tarkin_MS_pQTL_for_Same_Protein=ifelse(pos_hg19==mspQTL_Tarkin_pos_hg19 & UniProt==mspQTL_Tarkin_mapped.UniProtID, TRUE, FALSE))%>%
+  
+  group_by(cs_id_soma)%>%
+  mutate(Soma_CS_and_Tarkin_MSpQTL_Share_Lead=ifelse(any(SNP_is_Tarkin_MS_pQTL_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_contains_Tarkin_MS_trans_pQTL_for_Same_Protein=ifelse(any(UniProt==mspQTL_Tarkin_mapped.UniProtID), TRUE, FALSE))%>%
+  mutate(Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS=toString(mspQTL_Tarkin_protein_names))%>%
+  mutate(N_Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS=n_distinct(mspQTL_Tarkin_protein_names))%>%
+  mutate(Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS_Tarkin_Beta=toString(mspQTL_Tarkin_BETA))%>%
+  mutate(Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS_Tarkin_Pvalue=toString(mspQTL_Tarkin_P))%>%
+  ungroup()%>%
+  distinct(cs_id_soma, Soma_CS_and_Tarkin_MSpQTL_Share_Lead, Soma_CS_Region_contains_Tarkin_MS_trans_pQTL_for_Same_Protein, 
+           Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS, 
+           N_Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS, 
+           Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS_Tarkin_Beta, 
+           Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS_Tarkin_Pvalue)
+
+
+variant_key_for_pqtl2_lookups_olink<-full_join(variant_key_for_pqtl2_lookups_olink, mspqtl2_leads, by=c("chr"="chr_hg19"))%>%
+  filter(`mspQTL_Tarkin_pos_hg19`>=Region_Start_Olink & `mspQTL_Tarkin_pos_hg19`<=Region_End_Olink)%>%
+  filter(!is.na(mspQTL_Tarkin_id_b37))%>%
+  mutate(SNP_is_Tarkin_MS_pQTL_for_Same_Protein=ifelse(pos_hg19==mspQTL_Tarkin_pos_hg19 & UniProt==mspQTL_Tarkin_mapped.UniProtID, TRUE, FALSE))%>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_and_Tarkin_MSpQTL_Share_Lead=ifelse(any(SNP_is_Tarkin_MS_pQTL_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Olink_CS_Region_contains_Tarkin_MS_trans_pQTL_for_Same_Protein=ifelse(any(UniProt==mspQTL_Tarkin_mapped.UniProtID), TRUE, FALSE))%>%
+  mutate(Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS=toString(mspQTL_Tarkin_protein_names))%>%
+  mutate(Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS_Tarkin_Beta=toString(mspQTL_Tarkin_BETA))%>%
+  mutate(Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS_Tarkin_Pvalue=toString(mspQTL_Tarkin_P))%>%
+  mutate(N_Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS=n_distinct(mspQTL_Tarkin_protein_names))%>%
+  ungroup()%>%
+  distinct(cs_id_olink, Olink_CS_and_Tarkin_MSpQTL_Share_Lead, 
+           Olink_CS_Region_contains_Tarkin_MS_trans_pQTL_for_Same_Protein, 
+           Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS, 
+           N_Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS, 
+           Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS_Tarkin_Beta, 
+           Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS_Tarkin_Pvalue)
+  
+dat<-left_join(dat, variant_key_for_pqtl2_lookups_olink)
+dat<-left_join(dat, variant_key_for_pqtl2_lookups_soma)
+```
+
+```{r}
+### FORMAT AND INTEGRATE MS-pQTL STUDY 2 (Tarkin) MSPA SCORES
+
+# MS-PQTL x UKBB SNPs
+mspqtl2_x_ukbb <- mspqtl2_x_ukbb %>% 
+        tidyr::separate(col=SNP, 
+        into=c("chr_hg19", "pos_hg19", "ref_hg19", "alt_hg19"), sep=":")
+
+mspqtl2_x_ukbb$id_b37<-paste0(mspqtl2_x_ukbb$chr_hg19, ':', mspqtl2_x_ukbb$pos_hg19)
+
+mspqtl2_x_ukbb<-mspqtl2_x_ukbb%>%dplyr::select(id_b37, Assay, UniProt, Tarkin.PepScore, QMDiab.PepScore)
+
+colnames(mspqtl2_x_ukbb)[colnames(mspqtl2_x_ukbb) == 'Assay'] <- 'mspQTL_Tarkin_UKB_Assay'
+colnames(mspqtl2_x_ukbb)[colnames(mspqtl2_x_ukbb) == 'UniProt'] <- 'mspQTL_Tarkin_UKB_UniProt'
+colnames(mspqtl2_x_ukbb)[colnames(mspqtl2_x_ukbb) == 'Tarkin.PepScore'] <- 'Tarkin.PepScore_UKB'
+colnames(mspqtl2_x_ukbb)[colnames(mspqtl2_x_ukbb) == 'QMDiab.PepScore'] <- 'QMDiab.PepScore_UKB'
+
+
+dat<-left_join(dat, mspqtl2_x_ukbb, by=c("id_b37"))
+
+
+# MS-PQTL x DECODE SNPs
+mspqtl2_x_decode <- mspqtl2_x_decode %>% 
+        tidyr::separate(col=SNP, 
+        into=c("chr_hg19", "pos_hg19", "ref_hg19", "alt_hg19"), sep=":")
+
+mspqtl2_x_decode$id_b37<-paste0(mspqtl2_x_decode$chr_hg19, ':', mspqtl2_x_decode$pos_hg19)
+
+mspqtl2_x_decode<-mspqtl2_x_decode%>%dplyr::select(id_b37, Assay, UniProt, Tarkin.PepScore, QMDiab.PepScore)
+
+colnames(mspqtl2_x_decode)[colnames(mspqtl2_x_decode) == 'Assay'] <- 'mspQTL_Tarkin_Decode_Assay'
+colnames(mspqtl2_x_decode)[colnames(mspqtl2_x_decode) == 'UniProt'] <- 'mspQTL_Tarkin_Decode_UniProt'
+colnames(mspqtl2_x_decode)[colnames(mspqtl2_x_decode) == 'Tarkin.PepScore'] <- 'Tarkin.PepScore_Decode'
+colnames(mspqtl2_x_decode)[colnames(mspqtl2_x_decode) == 'QMDiab.PepScore'] <- 'QMDiab.PepScore_Decode'
+
+dat<-left_join(dat, mspqtl2_x_decode, by=c("id_b37"))
+
+
+# MS-PQTL PROTEINS ASSESSED
+mspqtl2_allprots <- mspqtl2_allprots %>% 
+        tidyr::separate(col=SNP, 
+        into=c("chr_hg19", "pos_hg19", "ref_hg19", "alt_hg19"), sep=":")
+
+mspqtl2_allprots$id_b37<-paste0(mspqtl2_allprots$chr_hg19, ':', mspqtl2_allprots$pos_hg19)
+
+```
+
+
+```{r}
+### MAKE INDICATOR COLUMNS TO DENOTE STUDY 1 / STUDY 2 MS-pQTL/MS-PAV OVERLAP 
+
+# Make indicator column to denote whether each given protein had any MS-pQTL MS-pQTL study 1
+dat$Prot_has_any_MS_pQTL_QMDiab<-ifelse(dat$UniProt%in% mspqtl1_leads$msPQTL_QMDiab_UniProtID, "TRUE", "FALSE")
+
+# Make indicator column to denote whether a given protein has a variant peptide in study 1
+dat$Prot_has_detected_variant_peptide_QMDiab<-ifelse(dat$UniProt%in% mspav1_all$UniProtID, "TRUE", "FALSE")
+
+# Make indicator column to denote whether a given protein has any significant MS-PAV in study 1
+dat$Prot_has_any_MS_PAV_QMDiab<-ifelse(dat$UniProt%in% mspav1_leads$msPAV_QMDiab_UniProtID, "TRUE", "FALSE")
+
+
+# Make indicator column to denote whether each given protein had any MS-pQTL MS-pQTL study 2
+dat$Prot_has_any_MS_pQTL_Tarkin<-ifelse(dat$UniProt%in% mspqtl2_leads$mspQTL_Tarkin_mapped.UniProtID, "TRUE", "FALSE")
+
+# Make indicator column to denote whether each given protein was queried in MS-pQTL study 2
+# Create the new column with TRUE or FALSE based on partial match
+dat$Prot_tested_for_MS_pQTL_Tarkin<- ifelse(
+  sapply(dat$UniProt, function(x) any(grepl(x, mspqtl2_allprots$protein_ids))),
+  "TRUE",
+  "FALSE"
+)
+
+# Make indicator column to denote whether any MS-pQTL exists for each platform's credible set
+dat<-dat%>%group_by(cs_id_soma)%>%
+  mutate(Soma_CS_Region_contains_MS_pQTL_Same_Protein=ifelse(!is.na(cs_id_soma) & any(Soma_CS_Region_contains_Tarkin_MS_trans_pQTL_for_Same_Protein==TRUE, na.rm=T)|any(Soma_CS_Region_contains_QMDiab_MS_trans_pQTL_for_Same_Protein==TRUE, na.rm=T), TRUE, FALSE))%>%
+  mutate(Soma_CS_contains_MS_pQTL_Same_Protein=ifelse(!is.na(cs_id_soma) & any(Soma_CS_contains_QMDiab_MS_trans_pQTL_for_Same_Protein==TRUE, na.rm=T)|any(Soma_CS_and_Tarkin_MSpQTL_Share_Lead==TRUE, na.rm=T), TRUE, FALSE))%>%
+  ungroup()%>%
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_Region_contains_MS_pQTL_Same_Protein=ifelse(!is.na(cs_id_olink) &any(Olink_CS_Region_contains_Tarkin_MS_trans_pQTL_for_Same_Protein==TRUE, na.rm=T)|any(Olink_CS_Region_contains_QMDiab_MS_trans_pQTL_for_Same_Protein==TRUE, na.rm=T), TRUE, FALSE))%>%
+  mutate(Olink_CS_contains_MS_pQTL_Same_Protein=ifelse(!is.na(cs_id_olink) &any(Olink_CS_and_Tarkin_MSpQTL_Share_Lead==TRUE, na.rm=T)|any(Olink_CS_contains_QMDiab_MS_trans_pQTL_for_Same_Protein==TRUE, na.rm=T), TRUE, FALSE))%>%
+  ungroup()
+
+table(dat$Soma_CS_Region_contains_MS_PAV_Same_Protein)
+# Make indicator column to denote whether any MS-PAV exists for each platform's credible set
+dat<-dat%>%group_by(cs_id_soma)%>%
+  mutate(Soma_CS_contains_MS_PAV_Same_Protein=ifelse(!is.na(cs_id_soma) & any(Soma_CS_contains_QMDiab_MS_PAV_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  mutate(Soma_CS_Region_contains_MS_PAV_Same_Protein=ifelse(!is.na(cs_id_soma) & any(Soma_CS_Region_contains_QMDiab_MS_PAV_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  ungroup()%>%
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_contains_MS_PAV_Same_Protein=ifelse(!is.na(cs_id_olink) & any(Olink_CS_contains_QMDiab_MS_PAV_for_Same_Protein==TRUE), TRUE, FALSE))%>%
+  ungroup()
+```
+
+
+```{r}
+### MAKE PER-SIGNAL KEY TO INDICATE SIGNALS THAT HAVE A SHARED CIS- OR TRANS- PQTL VARIANT
+
+# Make an indicator column to denote how many UniProt IDs a given variant is associated with on BOTH platforms
+n_uniprots_both <- dat %>%
+  group_by(variant_id) %>%
+  filter(!is.na(cs_id_soma)) %>%
+  filter(!is.na(cs_id_olink)) %>%
+  filter(!lead_soma=='NOT_IN_CS') %>%
+  filter(!lead_olink=='NOT_IN_CS') %>%
+  mutate(N_UniProts_Variant_Associated_with_in_Trans_Both_Platforms = n_distinct(`UniProt`)) %>%
+  mutate(Proteins_Variant_Associated_with_in_Trans_Both_Platforms = toString(unique(`Entrez.Gene.Name`))) %>%
+  ungroup() %>%
+  distinct(variant_id, N_UniProts_Variant_Associated_with_in_Trans_Both_Platforms, Proteins_Variant_Associated_with_in_Trans_Both_Platforms)
+
+# For each variant ID, make a list of Entrez.Gene.Names and UniProts variant is associated with in trans 
+dat <- dat %>%
+  group_by(variant_id) %>%
+  arrange(`Entrez.Gene.Name`)%>%
+  mutate(All_Proteins_Variant_Associated_with_in_trans_Soma = ifelse(!is.na(cs_id_soma), toString(unique(`Entrez.Gene.Name`)), NA)) %>% ## do this for soma
+  mutate(N_Proteins_Variant_Associated_with_in_trans_Soma = ifelse(!is.na(cs_id_soma), n_distinct(`Entrez.Gene.Name`), NA)) %>% 
+  mutate(All_Proteins_Variant_Associated_with_in_trans_Olink = ifelse(!is.na(cs_id_olink), toString(unique(`Entrez.Gene.Name`)), NA)) %>% ## do this for olink
+  mutate(N_Proteins_Variant_Associated_with_in_trans_Olink = ifelse(!is.na(cs_id_olink), n_distinct(`Entrez.Gene.Name`), NA)) %>% 
+  ungroup()
+
+# Make key to count proteins variant is associated with in cis -- soma 
+cis_soma<-cis%>%group_by(variant_id)%>%
+  filter(!is.na(cs_id_soma))%>%
+  filter(!lead_soma=='NOT_IN_CS')%>%
+  mutate(n_Proteins_Variant_Associated_with_in_cis_Soma = n_distinct(`UniProt`))%>%
+  mutate(Proteins_Variant_Associated_with_in_cis_Soma = toString(unique(`Entrez.Gene.Name`)))%>%
+  distinct(variant_id, n_Proteins_Variant_Associated_with_in_cis_Soma, Proteins_Variant_Associated_with_in_cis_Soma)
+
+# Make key to count proteins variant is associated with in cis -- olink 
+cis_olink<-cis%>%group_by(variant_id)%>%
+  filter(!is.na(cs_id_olink))%>%
+  filter(!lead_olink=='NOT_IN_CS')%>%
+  mutate(n_Proteins_Variant_Associated_with_in_cis_Olink = n_distinct(`UniProt`))%>%
+  mutate(Proteins_Variant_Associated_with_in_cis_Olink = toString(unique(`Entrez.Gene.Name`)))%>%
+  distinct(variant_id, n_Proteins_Variant_Associated_with_in_cis_Olink, Proteins_Variant_Associated_with_in_cis_Olink)
+
+# Join in counts of UniProt IDs 
+dat<-left_join(dat, n_uniprots_both)
+
+# Join cis data into data
+dat<-left_join(dat, cis_soma)
+dat<-left_join(dat, cis_olink)
+
+
+# Make indicator columns to denote credible sets containing cis-pQTL variants
+dat<-dat%>%
+
+  # variant is a cis-pqtl (variant_is_cispqtl)
+  mutate(variant_is_cispqtl_soma=ifelse(n_Proteins_Variant_Associated_with_in_cis_Soma>=1, 
+                                        TRUE, FALSE))%>%
+  mutate(variant_is_cispqtl_olink=ifelse(n_Proteins_Variant_Associated_with_in_cis_Olink>=1, 
+                                         TRUE, FALSE))%>%
+  
+  group_by(cs_id_soma) %>% 
+  mutate(Soma_CS_contains_cis_pQTL=ifelse(any(variant_is_cispqtl_soma==TRUE, na.rm = T),
+                                                                         TRUE, FALSE))%>%
+  ungroup()%>%
+  
+  group_by(cs_id_olink) %>% 
+  mutate(Olink_CS_contains_cis_pQTL=ifelse(any(variant_is_cispqtl_olink==TRUE, na.rm = T),
+                                                                         TRUE, FALSE))%>%
+  ungroup()
+```
+
+
+
+
+```{r}
+# Make columns to indicate the most correlated SeqID / Olink ID for every UniProt ID
+probes_to_keep<-corr%>%filter(pair_rank==1)
+
+probes_to_keep<-probes_to_keep%>%dplyr::select(SeqId, OlinkID, UniProt, correlation)%>%
+  rename('SeqId_Most_Correlated'='SeqId')%>%
+  rename('OlinkID_Most_Correlated'='OlinkID')%>% 
+  rename('Highest_Inter_Platform_Correlation'='correlation')
+
+dat<-left_join(dat, probes_to_keep, by=c("UniProt"))
+
+corr_slim<-corr%>%dplyr::select(SeqId, OlinkID, pair_rank, correlation)%>%
+  rename('Inter_Platform_Correlation'='correlation')
+
+dat<-left_join(dat, corr_slim, by=c("SeqId_Soma"="SeqId", "OlinkID"))
+
+dat<-dat%>%group_by(cs_id_soma, cs_id_olink)%>%
+  fill(SeqId_Soma, OlinkID, pair_rank, Inter_Platform_Correlation, .direction=c("updown"))%>%
+  ungroup()
+
+
+dat<-dat%>%mutate(SeqID_Reported_in_Main_Analysis = ifelse(SeqId_Soma %in% probes_to_keep$SeqId_Most_Correlated, TRUE, FALSE)) %>%
+  mutate(SeqID_Reported_in_Main_Analysis = ifelse(SeqID_Reported_in_Main_Analysis == FALSE & is.na(cs_id_soma), NA, SeqID_Reported_in_Main_Analysis)) %>% # Change value to NA if no credible set for that probe 
+  mutate(OlinkID_Reported_in_Main_Analysis = ifelse(OlinkID %in% probes_to_keep$OlinkID_Most_Correlated, TRUE, FALSE)) %>%
+  mutate(OlinkID_Reported_in_Main_Analysis = ifelse(OlinkID_Reported_in_Main_Analysis == FALSE & is.na(cs_id_olink), NA, OlinkID_Reported_in_Main_Analysis)) # Change value to NA if no credible set for that probe 
+
+```
+
+
+
+```{r}
+### Make Credible Set / Region Summary columns
+dat<-dat%>%group_by(cs_id_soma)%>%
+  mutate(Soma_CS_in_Platform_Overlapping_Trans_pQTL_Region = ifelse(any(overlapping_transpqtl_region == TRUE) & !is.na(cs_id_soma), TRUE, FALSE)) %>% 
+  mutate(Soma_CS_in_Platform_Specific_Trans_pQTL_Region = ifelse(any(overlapping_transpqtl_region == "SOMA_ONLY") & !is.na(cs_id_soma), TRUE, FALSE)) %>% 
+  mutate(Soma_CS_in_Pleiotropic_Region = ifelse(any(pleiotropic_region_soma == "TRUE") & !is.na(cs_id_soma), TRUE, FALSE)) %>% 
+  mutate(Soma_CS_in_Platform_Shared_Pleiotropic_Region = ifelse(any(overlapping_transpqtl_region == TRUE & 
+                                                                  pleiotropic_region_soma==TRUE &
+                                                                  pleiotropic_region_olink==TRUE &
+                                                                  !is.na(cs_id_soma)), TRUE, FALSE)) %>% 
+  mutate(Soma_CS_in_Platform_Specific_Pleiotropic_Region = ifelse(any(overlapping_transpqtl_region == TRUE & 
+                                                                  pleiotropic_region_soma==TRUE &
+                                                                  pleiotropic_region_olink==FALSE &
+                                                                  !is.na(cs_id_soma)) | 
+                                                                  any((overlapping_transpqtl_region == FALSE | overlapping_transpqtl_region=="SOMA_ONLY") & 
+                                                                        pleiotropic_region_soma==TRUE & 
+                                                                        !is.na(cs_id_soma)) |
+                                                                  any(is.na(overlapping_transpqtl_region) & 
+                                                                  pleiotropic_region_soma==TRUE &
+                                                                  (is.na(pleiotropic_region_olink) | pleiotropic_region_olink==FALSE) &
+                                                                  !is.na(cs_id_soma)) 
+                                                                        , TRUE, FALSE)) %>% 
+  
+  ungroup() %>%
+  
+  group_by(cs_id_olink)%>%
+  mutate(Olink_CS_in_Platform_Overlapping_Trans_pQTL_Region = ifelse(any(overlapping_transpqtl_region == TRUE) & !is.na(cs_id_olink), TRUE, FALSE)) %>% 
+  mutate(Olink_CS_in_Platform_Specific_Trans_pQTL_Region = ifelse(any(overlapping_transpqtl_region == "OLINK_ONLY") & !is.na(cs_id_olink), TRUE, FALSE)) %>% 
+  mutate(Olink_CS_in_Pleiotropic_Region = ifelse(any(pleiotropic_region_olink == TRUE) & !is.na(cs_id_olink), TRUE, FALSE)) %>% 
+  mutate(Olink_CS_in_Platform_Shared_Pleiotropic_Region = ifelse(any(overlapping_transpqtl_region == TRUE & 
+                                                                  pleiotropic_region_soma==TRUE &
+                                                                  pleiotropic_region_olink==TRUE &
+                                                                  !is.na(cs_id_olink)), TRUE, FALSE)) %>% 
+  mutate(Olink_CS_in_Platform_Specific_Pleiotropic_Region = ifelse(any(overlapping_transpqtl_region == TRUE & 
+                                                                  pleiotropic_region_soma==FALSE &
+                                                                  pleiotropic_region_olink==TRUE &
+                                                                  !is.na(cs_id_olink)) | 
+                                                                  any((overlapping_transpqtl_region == FALSE | overlapping_transpqtl_region == "OLINK_ONLY") & 
+                                                                        pleiotropic_region_olink==TRUE & 
+                                                                        !is.na(cs_id_olink) |
+                                                                  any(overlapping_transpqtl_region == TRUE & 
+                                                                  is.na(pleiotropic_region_soma) &
+                                                                  pleiotropic_region_olink==TRUE &
+                                                                  !is.na(cs_id_olink)) 
+                                                                        ), TRUE, FALSE)) %>% 
+  ungroup() 
+```
+
+```{r}
+VEP_Genes_in_SomaScan_Region<-dat%>%
+  group_by(region_id_soma)%>%
+  mutate(VEP_Genes_in_SomaScan_Region=toString(unique(VEP_ensembl_Gene_Name)))%>%
+  filter(!is.na(region_id_soma))%>%
+  distinct(region_id_soma, VEP_Genes_in_SomaScan_Region)
+  
+
+VEP_Genes_in_Olink_Region<-dat%>%
+  group_by(region_id_olink)%>%
+  mutate(VEP_Genes_in_Olink_Region=toString(unique(VEP_ensembl_Gene_Name)))%>%
+  filter(!is.na(region_id_olink))%>%
+  distinct(region_id_olink, VEP_Genes_in_Olink_Region)
+  
+dat<-left_join(dat, VEP_Genes_in_SomaScan_Region)
+dat<-left_join(dat, VEP_Genes_in_Olink_Region)
+
+### FORMAT VEP GENE NAME SUMMARIES
+# Remove any "NA" instances and trailing commas
+dat <- dat %>%
+  mutate(
+    VEP_Genes_in_SomaScan_Region = stringr::str_remove_all(VEP_Genes_in_SomaScan_Region, "(,?\\s*NA\\s*,?)"),
+    VEP_Genes_in_Olink_Region = stringr::str_remove_all(VEP_Genes_in_Olink_Region, "(,?\\s*NA\\s*,?)")
+  ) %>%
+  mutate(
+    VEP_Genes_in_SomaScan_Region = stringr::str_replace_all(VEP_Genes_in_SomaScan_Region, ",{2,}", ","),
+    VEP_Genes_in_Olink_Region = stringr::str_replace_all(VEP_Genes_in_Olink_Region, ",{2,}", ",")
+  )
+
+# Trim any trailing commas
+dat <- dat %>%
+  mutate(
+    VEP_Genes_in_SomaScan_Region = stringr::str_trim(VEP_Genes_in_SomaScan_Region, side = "both"),
+    VEP_Genes_in_Olink_Region = stringr::str_trim(VEP_Genes_in_Olink_Region, side = "both")
+  )
+
+dat <- dat %>% mutate(VEP_Genes_in_SomaScan_Region = stringr::str_remove_all(VEP_Genes_in_SomaScan_Region, "\\.,"),
+               VEP_Genes_in_Olink_Region = stringr::str_remove_all(VEP_Genes_in_Olink_Region, "\\.,"))
+
+region_info_slim<-region_info%>%select(region_id_soma, region_id_olink, contains("trans_associations_per_region"), contains("cis_associations_per_region"), contains("region_contains_cis_association"), "any_platform_shared_trans_association", "any_platform_shared_cis_association")%>%
+  distinct(region_id_soma, region_id_olink)
+
+dat<-left_join(dat, region_info_slim)
+```
+For proteins with >1 location mapped/reported in HPA, the goal is to prioritize locations as follows:
+
+Membrane (keep if present).
+Intracellular (if "Membrane" is not present).
+Secreted (keep only if no other location is reported).
+
+
+```{r}
+# Integrate HPA annotation data
+hpa<-hpa%>%select(Uniprot, Location, Protein.class, Secretome.location)%>%
+  rename("Protein.class.HPA"="Protein.class", 
+         "Secretome.location.HPA"="Secretome.location", 
+         "Location.HPA"="Location")
+
+# Prioritization logic
+hpa_filtered <- hpa %>%
+  mutate(
+    Location.Priority = case_when(
+      Location.HPA == "Membrane" ~ 1,
+      Location.HPA == "Intracellular" ~ 2,
+      Location.HPA == "Secreted" ~ 3,
+      TRUE ~ 4
+    )
+  ) %>%
+  group_by(Uniprot) %>%
+  filter(Location.Priority == min(Location.Priority)) %>%
+  ungroup() %>%
+  select(-Location.Priority)
+
+hpa_filtered<-hpa_filtered%>%distinct(Uniprot, .keep_all = T)
+
+dat<-left_join(dat, hpa_filtered, by=c("UniProt"="Uniprot"))
+```
+
+```{r}
+# Reorder columns
+dat<-dat%>%dplyr::select(cs_id_soma, 
+             cs_id_olink, 
+             VEP_Genes_in_SomaScan_Region,
+             VEP_Genes_in_Olink_Region,
+             region_id_soma,
+             region_id_olink,
+             Entrez.Gene.Name, 
+             UniProt, 
+             overlapping_transpqtl_region,
+             Soma_CS_in_Pleiotropic_Region,
+             Olink_CS_in_Pleiotropic_Region,
+             Soma_CS_in_Platform_Specific_Trans_pQTL_Region,
+             Olink_CS_in_Platform_Specific_Trans_pQTL_Region,
+             credible_sets_overlap, 
+             concordant, 
+             variant_id, 
+             af, 
+             Location.HPA,
+             Protein.class.HPA,
+             Secretome.location.HPA,
+             lead_soma, 
+             lead_olink, 
+             variant_id, 
+             lead_soma, 
+             lead_olink, 
+             cs_have_same_lead,
+             soma_direction, 
+             olink_direction,
+             af,
+             credible_set_is_significant_soma,
+             SeqId_Soma, 
+             pip_soma, 
+             PVAL_soma, 
+             B_soma, 
+             B_SE_soma, 
+             variants_per_credible_set_soma, 
+             total_significant_credible_sets_per_probe_soma, 
+             credible_set_is_significant_olink, 
+             OlinkID, 
+             pip_olink, 
+             PVAL_olink, 
+             B_olink, 
+             B_SE_olink, 
+             variants_per_credible_set_olink, 
+             total_significant_credible_sets_per_probe_olink, 
+             overlapping_variants, 
+             MAF_ALL, MAF_AFR:MAF_X2_pvalue,
+             Soma_CS_contains_Ancestry_Differentiated_Variant,
+             Olink_CS_contains_Ancestry_Differentiated_Variant,
+             Soma_CS_contains_VEP_PAV,
+             Olink_CS_contains_VEP_PAV,
+             SomaScan_CS_contains_GTEx_cis_eQTL,
+             Olink_CS_contains_GTEx_cis_eQTL,
+             Soma_CS_Region_Contains_deCODE_transpQTL,
+             Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants,
+             Olink_CS_Region_Contains_deCODE_transpQTL,
+             Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants,
+             Soma_CS_Region_Contains_UKB_transpQTL,
+             Soma_CS_Region_Contains_Pleiotropic_UKB_pQTL,
+             Olink_CS_Region_Contains_UKB_transpQTL,
+             Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL,
+             Soma_CS_contains_MS_pQTL_Same_Protein,
+             Olink_CS_contains_MS_pQTL_Same_Protein,
+             Soma_CS_contains_MS_PAV_Same_Protein,
+             Olink_CS_contains_MS_PAV_Same_Protein,
+             Soma_CS_contains_cis_pQTL,
+             Olink_CS_contains_cis_pQTL,
+             region_start_soma, 
+             region_end_soma, 
+             region_start_olink,
+             region_end_olink,
+             everything())
+```
+
+
+
+
+
+```{r}
+write.table(dat, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_annotated_per_snp.csv'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = ',')
+```
+
+
+
+```{r}
+# Make dataframe with trans-pQTL summary for all SIGNIFICANT SomaScan Credible sets 
+soma_cs<-dat%>%filter(!is.na(cs_id_soma) & (lead_soma=="TRUE" | lead_soma=="FALSE"))%>%
+  select(cs_id_soma, SeqId_Soma, SeqID_Reported_in_Main_Analysis, 
+         Entrez.Gene.Name, UniProt, variant_id, lead_soma, soma_direction, PVAL_soma, 
+             B_soma, 
+             B_SE_soma,
+         pip_soma, 
+         #af,
+         MAF_ALL, MAF_AFR: MAF_X2_pvalue,
+         credible_set_is_significant_soma, variants_per_credible_set_soma,
+         total_significant_credible_sets_per_probe_soma, 
+         credible_set_is_significant_olink, soma_credible_sets_overlap_olink, cs_id_olink, OlinkID, pair_rank,
+         Same_lead, concordant,
+         
+         Location.HPA,
+         Protein.class.HPA,
+         Secretome.location.HPA,
+         
+         
+         Soma_CS_in_Pleiotropic_Region,
+         Soma_CS_in_Platform_Overlapping_Trans_pQTL_Region,
+         Soma_CS_in_Platform_Specific_Trans_pQTL_Region, 
+         
+         Soma_CS_contains_Ancestry_Differentiated_Variant,
+         Soma_CS_contains_VEP_PAV,
+         SomaScan_CS_contains_GTEx_cis_eQTL,
+         Soma_CS_Region_Contains_deCODE_transpQTL,
+         Soma_CS_Region_Contains_Pleiotropic_deCODE_Variants,
+         Soma_CS_Region_Contains_UKB_transpQTL,
+         Soma_CS_Region_Contains_Pleiotropic_UKB_pQTL,
+         Soma_CS_contains_MS_pQTL_Same_Protein,
+         Soma_CS_contains_MS_PAV_Same_Protein,
+         Soma_CS_and_Tarkin_MSpQTL_Share_Lead,
+         Soma_CS_contains_cis_pQTL,
+         
+         region_id_soma,
+         region_start_soma, 
+         region_end_soma,
+         VEP_Genes_in_SomaScan_Region,
+         pleiotropic_region_soma,
+         overlapping_transpqtl_region,
+             
+         n_trans_associations_per_region_soma, 
+         trans_associations_per_region_soma, 
+         most_significant_transpqtl_cs_per_region_soma,
+         n_cis_associations_per_region_soma,
+         cis_associations_per_region_soma, 
+         region_contains_cis_association_soma,
+         any_platform_shared_trans_association,
+         
+         VEP_ensembl_Consequence,	
+         VEP_ensembl_Amino_Acid_Change,
+         VEP_ensembl_Gene_Name,
+         VEP_Ensembl_PAV,
+         VEP_ensembl_Protein_position,
+         SnpEff_ensembl_TF_binding_effect,
+         SnpEff_ensembl_TF_name,
+         ENCODE_TFBS,
+         ENCODE_TFBS_cells,
+         ENCODE_TFBS_score,
+         CADD_raw,
+         CADD_phred,
+         
+      	Soma_CS_Region_Contains_N_Lead_deCODE_Variants,
+      	deCODE_Lead_Variants_in_Soma_CS_Region_BETA_deCODE,
+      	deCODE_Lead_Variants_in_Soma_CS_Region_PVAL_deCODE,
+      	deCODE_Lead_Variants_in_Soma_CS_Region_Protein_Associations,
+      	
+      	Soma_CS_Region_Contains_N_Lead_UKB_Variants,
+      	UKB_Lead_Variants_in_Soma_CS_Region,
+      	UKB_Lead_Variants_in_Soma_CS_Region_Protein_Associations,
+      	UKB_Lead_Variants_in_Soma_CS_Region_BETA_UKB,
+      	UKB_Lead_Variants_in_Soma_CS_Region_PVAL_UKB,
+      	
+      	GWAS_Catalog_All_Reported_Traits,	
+      	#GWAS_Catalog_All_Reported_SumStats,
+      	GWAS_Catalog_All_Reported_Studies_PMID,
+      	
+      	GTEx_eQTL_Genes_and_Tissues_Summary,
+      	GTEx_eQTL_Summary_Full,
+      	
+      	N_Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS,
+      	Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS,
+      	Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS_QMDiab_Beta,
+      	Proteins_with_QMDiab_MS_trans_pQTL_in_Soma_CS_QMDiab_Pvalue,
+        
+      	N_Proteins_with_QMDiab_MS_PAV_in_Soma_CS, 
+      	Proteins_with_QMDiab_MS_PAV_in_Soma_CS,
+
+      	Proteins_with_QMDiab_MS_PAV_in_Soma_CS_QMDiab_Beta,
+      	Proteins_with_QMDiab_MS_PAV_in_Soma_CS_QMDiab_Pvalue,
+      	
+      	N_Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS,
+      	Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS, 
+      	Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS_Tarkin_Beta,
+      	Proteins_with_Tarkin_MS_trans_pQTL_in_Soma_CS_Tarkin_Pvalue)%>%
+  arrange(cs_id_soma, desc(lead_soma))
+```
+
+
+```{r}
+olink_cs <- dat %>%
+  filter(!is.na(cs_id_olink) & (lead_olink == "TRUE" | lead_olink == "FALSE")) %>%
+  select(
+    cs_id_olink, OlinkID, OlinkID_Reported_in_Main_Analysis, 
+    Entrez.Gene.Name, UniProt, variant_id, lead_olink, olink_direction, PVAL_olink, 
+    B_olink, B_SE_olink, pip_olink, 
+    #af,
+    MAF_ALL, MAF_AFR:MAF_X2_pvalue,
+    credible_set_is_significant_olink, variants_per_credible_set_olink,
+    total_significant_credible_sets_per_probe_olink, 
+    credible_set_is_significant_soma, olink_credible_sets_overlap_soma, cs_id_soma, SeqId_Soma, pair_rank,
+    Same_lead, concordant,
+    
+    Olink_CS_contains_Ancestry_Differentiated_Variant,
+    Olink_CS_contains_VEP_PAV,
+    Olink_CS_contains_GTEx_cis_eQTL,
+    Location.HPA,
+    Protein.class.HPA,
+    Secretome.location.HPA,
+    
+    Olink_CS_in_Pleiotropic_Region,
+    Olink_CS_in_Platform_Overlapping_Trans_pQTL_Region,
+    Olink_CS_in_Platform_Specific_Trans_pQTL_Region,
+
+    Olink_CS_contains_Ancestry_Differentiated_Variant,
+    Olink_CS_contains_VEP_PAV,
+    Olink_CS_contains_GTEx_cis_eQTL,
+    Olink_CS_Region_Contains_deCODE_transpQTL,
+    Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants,
+    Olink_CS_Region_Contains_UKB_transpQTL,
+    Olink_CS_Region_Contains_Pleiotropic_UKB_pQTL,
+    Olink_CS_contains_MS_pQTL_Same_Protein,
+    Olink_CS_contains_MS_PAV_Same_Protein,
+    Olink_CS_and_Tarkin_MSpQTL_Share_Lead,
+    Olink_CS_contains_cis_pQTL,
+
+    region_id_olink,
+    region_start_olink,
+    region_end_olink,
+    VEP_Genes_in_Olink_Region,
+    pleiotropic_region_olink,
+    overlapping_transpqtl_region,
+
+    n_trans_associations_per_region_olink,
+    trans_associations_per_region_olink,
+    most_significant_transpqtl_cs_per_region_olink,
+    n_cis_associations_per_region_olink,
+    cis_associations_per_region_olink,
+    region_contains_cis_association_olink,
+    any_platform_shared_trans_association,
+
+    VEP_ensembl_Consequence,
+    VEP_ensembl_Amino_Acid_Change,
+    VEP_ensembl_Gene_Name,
+    VEP_Ensembl_PAV,
+    VEP_ensembl_Protein_position,
+    SnpEff_ensembl_TF_binding_effect,
+    SnpEff_ensembl_TF_name,
+    ENCODE_TFBS,
+    ENCODE_TFBS_cells,
+    ENCODE_TFBS_score,
+    CADD_raw,
+    CADD_phred,
+
+    Olink_CS_Region_Contains_N_Lead_deCODE_Variants,
+    deCODE_Lead_Variants_in_Olink_CS_Region_BETA_deCODE,
+    deCODE_Lead_Variants_in_Olink_CS_Region_PVAL_deCODE,
+    deCODE_Lead_Variants_in_Olink_CS_Region_Protein_Associations,
+
+    Olink_CS_Region_Contains_N_Lead_UKB_Variants,
+    UKB_Lead_Variants_in_Olink_CS_Region,
+    UKB_Lead_Variants_in_Olink_CS_Region_Protein_Associations,
+    UKB_Lead_Variants_in_Olink_CS_Region_BETA_UKB,
+    UKB_Lead_Variants_in_Olink_CS_Region_PVAL_UKB,
+
+    GWAS_Catalog_All_Reported_Traits,
+    #GWAS_Catalog_All_Reported_SumStats,
+    GWAS_Catalog_All_Reported_Studies_PMID,
+
+    GTEx_eQTL_Genes_and_Tissues_Summary,
+    GTEx_eQTL_Summary_Full,
+
+    N_Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS,
+    Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS,
+    Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS_QMDiab_Beta,
+    Proteins_with_QMDiab_MS_trans_pQTL_in_Olink_CS_QMDiab_Pvalue,
+
+    N_Proteins_with_QMDiab_MS_PAV_in_Olink_CS,
+    Proteins_with_QMDiab_MS_PAV_in_Olink_CS,
+    Proteins_with_QMDiab_MS_PAV_in_Olink_CS_QMDiab_Beta,
+    Proteins_with_QMDiab_MS_PAV_in_Olink_CS_QMDiab_Pvalue,
+
+    N_Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS,
+    Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS,
+    Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS_Tarkin_Beta,
+    Proteins_with_Tarkin_MS_trans_pQTL_in_Olink_CS_Tarkin_Pvalue
+  ) %>%
+  arrange(cs_id_olink, desc(lead_olink))
+```
+
+
+
+
+```{r}
+write.table(soma_cs, 
+             paste0(output_dir, '/mesa_soma7k_TRANS_pqtl_1e-11_ONE_PROBE_per_uniprot_annotated_per_snp_FOR_PAPER.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink_cs, 
+             paste0(output_dir, '/mesa_olink3k_TRANS_pqtl_1e-11_ONE_PROBE_per_uniprot_annotated_per_snp_FOR_PAPER.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+

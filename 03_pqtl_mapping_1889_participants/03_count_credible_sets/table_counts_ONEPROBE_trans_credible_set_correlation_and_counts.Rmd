@@ -1,0 +1,397 @@
+---
+title: "table_X_ONEPROBE_trans_credible_set_correlation"
+author: "J Nicholas"
+date: "2024-10-13"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+# Read in full trans-pQTL summary by prot 
+input_dir<-"/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889"
+
+dat<-read.delim(paste0(input_dir, '/transpqtl_characterization/05_transpqtl_summary/one_probe/mesa_soma7k_olink3k_transpqtl_summary_per_UniProtID_ONEprobe.txt'))
+
+# Read in cis-pQTL full summary by prot 
+cis<-read.delim(paste0(input_dir, '/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_per_probe_PROTEIN_SUMMARY_cispqtl_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_protein.txt'))
+
+# Read in Region based results to generate counts 
+regions<-read.delim(paste0(input_dir, '/transpqtl_characterization/04_transpqtl_regions/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_REGIONS_annotated_per_snp.txt'))
+```
+
+
+```{r}
+# Make sure everything is filtered to one probe per uniprot for this script
+dat<-dat %>% filter(pair_rank==1)
+
+cis<-cis%>%filter(pair_rank==1)%>%
+  select(UniProt, UniProt_has_cis_pQTL_on_Soma, UniProt_has_cis_pQTL_on_Olink)
+
+dat<-left_join(dat, cis, by=c("UniProt"))
+```
+
+
+```{r}
+correlation <- bind_rows(
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE) %>%
+  summarise(
+    Condition = "Cis + trans pQTL Soma + Olink, ",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter((UniProt_has_cis_pQTL_on_Soma == TRUE &
+           UniProt_has_trans_pQTL_on_Soma == TRUE) | 
+           (UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE) & 
+           !(UniProt_has_cis_pQTL_on_Soma == TRUE &
+           UniProt_has_trans_pQTL_on_Soma == TRUE & 
+             UniProt_has_cis_pQTL_on_Olink == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Cis + trans pQTL on one platform only, ",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(UniProt_has_cis_pQTL_on_Soma == FALSE & 
+           UniProt_has_cis_pQTL_on_Olink == FALSE & 
+           UniProt_has_trans_pQTL_on_Soma == FALSE & 
+           UniProt_has_trans_pQTL_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "NO cis or trans pQTL Soma or Olink, ",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE) %>%
+  summarise(
+    Condition = "UniProt_has_ trans _pQTL_on both platforms",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_trans_pQTL == TRUE) %>%
+  summarise(
+    Condition = "Platform concordant trans-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter(UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_discordant_trans_pQTL == TRUE) %>%
+  summarise(
+    Condition = "Platform discordant trans-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter((UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == FALSE) | 
+           (UniProt_has_trans_pQTL_on_Soma == FALSE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Platform specific trans-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  dat %>%
+  filter((UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == FALSE)) %>%
+  summarise(
+    Condition = "SomaScan specific trans-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  
+    dat %>%
+  filter((UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == FALSE &
+            UniProt_associates_with_transpQTL_in_Pleiotropic_Region_on_Soma==TRUE)) %>%
+  summarise(
+    Condition = "SomaScan specific trans-pQTL + Pleiotropic",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  
+dat %>%
+  filter((UniProt_has_trans_pQTL_on_Soma == FALSE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Olink specific trans-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+  dat %>%
+  filter((UniProt_has_trans_pQTL_on_Soma == FALSE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE &
+            UniProt_associates_with_transpQTL_in_Pleiotropic_Region_on_Olink==TRUE)) %>%
+  summarise(
+    Condition = "Olink specific trans-pQTL + Pleiotropic",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+  
+  
+  dat %>%
+  filter(UniProt_has_trans_pQTL_on_Soma == FALSE & 
+           UniProt_has_trans_pQTL_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "No trans-pQTL",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+dat %>%
+  filter(UniProt_associates_with_transpQTL_in_Pleiotropic_Region_on_Soma == TRUE & 
+           UniProt_associates_with_transpQTL_in_Pleiotropic_Region_on_Olink == TRUE) %>%
+  summarise(
+    Condition = "Protein associates with trans-pQTL in pleiotropic region on both platforms",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+dat %>%
+  filter(UniProt_associates_with_transpQTL_in_Platform_Shared_Pleiotropic_Region_on_Soma == TRUE & 
+           UniProt_associates_with_transpQTL_in_Platform_Shared_Pleiotropic_Region_on_Olink == TRUE) %>%
+  summarise(
+    Condition = "Protein associates with trans-pQTL in platform-shared pleiotropic region",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+dat %>%
+  filter(UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Soma == TRUE & 
+           UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink == FALSE) %>%
+  summarise(
+    Condition = "Protein associates with SomaScan specific pleiotropic region ",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+dat %>%
+  filter(UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Soma == FALSE & 
+           UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink == TRUE) %>%
+  summarise(
+    Condition = "Protein associates with Olink specific pleiotropic region ",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+
+dat %>%
+  filter((UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Soma == TRUE |
+           UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink == TRUE) &
+           !(UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Soma == TRUE &
+           UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink == TRUE)) %>%
+  summarise(
+    Condition = "Protein associates any platform specific pleiotropic region ",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  ),
+
+dat %>%
+  filter(UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE &
+           UniProt_has_cis_pQTL_on_Soma == TRUE & 
+           UniProt_has_cis_pQTL_on_Olink == TRUE
+           ) %>%
+  summarise(
+    Condition = "Protein associates with cis- and trans- pQTL on both platforms",
+    Mean = mean(correlation),
+    Median = median(correlation),
+    SD = sd(correlation),
+    N = n_distinct(UniProt)
+  )
+  )
+
+correlation
+```
+
+
+```{r}
+region_results <- bind_rows(
+  regions %>%
+  filter(overlapping_transpqtl_region == TRUE) %>%
+  summarise(
+    Condition = "Platform-overlapping trans-pQTL regions",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter(overlapping_transpqtl_region == TRUE &
+           any_platform_shared_trans_association==TRUE) %>%
+  summarise(
+    Condition = "Platform-overlapping trans-pQTL regions with a trans-pQTL for at least one shared protein",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter(overlapping_transpqtl_region == TRUE &
+           any_platform_shared_trans_association==TRUE &
+           any_platform_shared_cis_association==TRUE) %>%
+  summarise(
+    Condition = "Platform-overlapping trans-pQTL regions with a cis- and trans-pQTL for at least one shared protein in same region",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter(pleiotropic_region_soma==TRUE |
+           pleiotropic_region_olink==TRUE) %>%
+  summarise(
+    Condition = "Any pleiotropic region",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter(overlapping_transpqtl_region == TRUE &
+           pleiotropic_region_soma==TRUE &
+           pleiotropic_region_olink==TRUE) %>%
+  summarise(
+    Condition = "Platform-shared pleiotropic regions",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter(overlapping_transpqtl_region == TRUE &
+           pleiotropic_region_soma==TRUE &
+           pleiotropic_region_olink==TRUE & 
+           any_platform_shared_trans_association==TRUE) %>%
+  summarise(
+    Condition = "Platform-shared pleiotropic regions that contain a trans-pQTL for at least one shared protein",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter(overlapping_transpqtl_region == TRUE &
+           pleiotropic_region_soma==TRUE &
+           pleiotropic_region_olink==TRUE & 
+           any_platform_shared_trans_association==TRUE & 
+           any_platform_shared_cis_association==TRUE) %>%
+  summarise(
+    Condition = "Platform-shared pleiotropic regions that contain a shared cis and trans-pQTL for at least one shared protein",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  
+  regions %>%
+  filter(pleiotropic_region_soma==TRUE &
+           (pleiotropic_region_olink==FALSE |
+           is.na(pleiotropic_region_olink))) %>%
+  summarise(
+    Condition = "SomaScan Specific Pleiotropic trans-pQTL region",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  regions %>%
+  filter((pleiotropic_region_soma==FALSE | is.na(pleiotropic_region_soma)) &
+           pleiotropic_region_olink==TRUE) %>%
+  summarise(
+    Condition = "Olink Specific Pleiotropic trans-pQTL region",
+    Region_Count = n_distinct(region_id_soma, region_id_olink), 
+    N_probes_associated_Soma = n_distinct(SeqId_Soma), 
+    N_probes_associated_Olink = n_distinct(OlinkID), 
+  ), 
+  )
+
+region_results
+```
+
+
+
+```{r}
+### EXPLORE DATA MORE 
+
+# Proteins with a platform concordant trans-pqtl signal but no cis-pQTL signal
+
+dat%>%filter(UniProt_has_trans_pQTL_on_Soma == TRUE & 
+           UniProt_has_trans_pQTL_on_Olink == TRUE &
+           UniProt_has_platform_concordant_trans_pQTL == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE & 
+            UniProt_has_cis_pQTL_on_Olink == FALSE)%>%
+  select(trans_pQTL_regions_UniProt_Associates_with_on_Soma, trans_pQTL_regions_UniProt_Associates_with_on_Olink, correlation, everything())%>%
+  arrange(desc(correlation))
+```
+
+```{r}
+# Proteins with >1 trans-pQTL signal vs. 1 trans-pQTL signal 
+dat%>%filter(n_trans_pQTL_regions_UniProt_Associates_with_on_Soma == 1 & 
+               n_trans_pQTL_regions_UniProt_Associates_with_on_Olink == 1)%>%
+  summarise(median(correlation), n_distinct(UniProt))
+
+dat%>%filter(n_trans_pQTL_regions_UniProt_Associates_with_on_Soma > 1 |
+               n_trans_pQTL_regions_UniProt_Associates_with_on_Olink > 1 & 
+               !(n_trans_pQTL_regions_UniProt_Associates_with_on_Soma > 1 &
+               n_trans_pQTL_regions_UniProt_Associates_with_on_Olink > 1))%>%
+  summarise(median(correlation), n_distinct(UniProt))
+
+dat%>%filter(n_trans_pQTL_regions_UniProt_Associates_with_on_Soma > 1 &
+               n_trans_pQTL_regions_UniProt_Associates_with_on_Olink > 1)%>%
+  summarise(median(correlation), n_distinct(UniProt))
+
+dat%>%filter(n_trans_pQTL_regions_UniProt_Associates_with_on_Soma == 1 |
+               n_trans_pQTL_regions_UniProt_Associates_with_on_Olink == 1 & 
+               !(n_trans_pQTL_regions_UniProt_Associates_with_on_Soma == 1 &
+               n_trans_pQTL_regions_UniProt_Associates_with_on_Olink == 1))%>%
+  summarise(median(correlation), n_distinct(UniProt))
+```
+
+
+
+

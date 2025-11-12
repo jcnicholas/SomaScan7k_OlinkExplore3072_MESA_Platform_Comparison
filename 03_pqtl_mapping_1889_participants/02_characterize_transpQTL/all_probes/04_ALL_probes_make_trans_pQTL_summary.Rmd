@@ -1,0 +1,337 @@
+---
+title: "04_make_transpqtl_keys"
+author: "J Nicholas"
+date: "2024-10-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/05_transpqtl_summary/all_probes"
+
+# Read in full, per variant, annotated summary 
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_transpqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+# Read in correlation results
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id.txt')
+```
+
+
+```{r}
+# Make dataframe with columns that contain lists of all SeqIDs/OlinkIDs per UniProt and their respective correlation coefficients
+collapsed_corr<-corr%>%group_by(UniProt)%>%
+  arrange(pair_rank)%>%
+  summarise(across(c(SeqId, OlinkID, correlation), ~ paste(unique(.), collapse = "|")))%>%
+  rename('All_SeqIds_Per_UniProt'='SeqId')%>%
+  rename('All_OlinkIDs_Per_UniProt'='OlinkID')%>%
+  rename('Correlation_Per_UniProt'='correlation')
+
+# Make dataframe that contains only the probe pairs with the highest inter-platform correlation 
+probes_to_keep<-corr%>%filter(pair_rank==1)%>%
+  select(SeqId, OlinkID, UniProt, correlation)%>%
+  rename('SeqId_Most_Correlated'='SeqId')%>%
+  rename('OlinkID_Most_Correlated'='OlinkID')%>%
+  rename('Highest_Inter_Platform_Correlation'='correlation')
+
+
+protein_key<-left_join(collapsed_corr, probes_to_keep, by="UniProt")
+```
+
+
+
+
+```{r}
+# Make a summary of all credible sets -- one row per credible set / credible set pair -- only credible set names
+cs_summary<-dat%>%distinct(cs_id_soma, cs_id_olink, .keep_all = T) 
+
+cs_summary%>%filter(credible_set_is_significant_soma==TRUE)%>%
+  distinct(UniProt) 
+
+cs_summary<-dat%>%distinct(cs_id_soma, cs_id_olink) 
+```
+
+```{r}
+# Merge information for each platforms' leads into credible set dataframe
+soma_leads<-dat%>%filter(lead_soma==TRUE)%>%
+  select(cs_id_soma,lead_soma, SeqId_Soma, variant_id, pip_soma:B_SE_soma)%>%
+  distinct(cs_id_soma, .keep_all = T)
+
+colnames(soma_leads)[colnames(soma_leads) == 'variant_id'] <- 'soma_lead_variant'
+  
+# Merge information for each platforms' leads into credible set dataframe
+olink_leads<-dat%>%filter(lead_olink==TRUE)%>%
+  select(cs_id_olink,lead_olink, OlinkID, variant_id, pip_olink:B_SE_olink)%>%
+  distinct(cs_id_olink, .keep_all = T)
+
+colnames(olink_leads)[colnames(olink_leads) == 'variant_id'] <- 'olink_lead_variant'
+```
+
+
+
+```{r}
+cs_summary_data<-dat%>%
+  distinct(cs_id_soma, cs_id_olink, .keep_all = T)%>%
+  select(Entrez.Gene.Name, UniProt, 
+                  cs_id_soma, cs_id_olink, 
+                  region_id_soma:concordant,
+                  VEP_Genes_in_SomaScan_Region, 
+                  VEP_Genes_in_Olink_Region,
+                  SeqID_Reported_in_Main_Analysis, 
+                  OlinkID_Reported_in_Main_Analysis, 
+                 Inter_Platform_Correlation, pair_rank,
+                  credible_sets_overlap, concordant, 
+         region_contains_cis_association_soma,
+         region_contains_cis_association_olink,
+         n_trans_associations_per_region_soma,
+         n_trans_associations_per_region_olink,
+         trans_associations_per_region_soma,
+         trans_associations_per_region_olink,
+             credible_set_is_significant_soma, soma_direction, 
+             credible_set_is_significant_olink, olink_direction, 
+             cs_have_same_lead, 
+             variants_per_credible_set_soma, 
+             total_significant_credible_sets_per_probe_soma, 
+             variants_per_credible_set_olink, 
+             total_significant_credible_sets_per_probe_olink, 
+             Soma_CS_contains_Ancestry_Differentiated_Variant:Olink_CS_contains_cis_pQTL, 
+             SomaScan_CS_Contains_GWAS_Catalog_Association,
+             Olink_CS_Contains_GWAS_Catalog_Association,
+             Olink_CS_Region_Contains_UKB_transpQTL:Olink_CS_Region_Contains_Pleiotropic_deCODE_Variants,
+             Soma_transpQTL_Region_Contains_deCODE_pQTL:Olink_transpQTL_Region_Contains_Pleiotropic_deCODE_pQTL,
+             Soma_transpQTL_Region_Contains_UKB_pQTL:Olink_transpQTL_Region_Contains_Pleiotropic_UKB_pQTL,
+             Soma_CS_in_Platform_Overlapping_Trans_pQTL_Region:Olink_CS_in_Platform_Specific_Pleiotropic_Region)
+  
+
+cs_summary_soma<-left_join(cs_summary, soma_leads, by=c("cs_id_soma"))
+
+cs_summary_olink<-left_join(cs_summary, olink_leads, by=c("cs_id_olink"))
+
+cs_summary<-full_join(cs_summary_soma, cs_summary_olink)
+
+cs_summary<-left_join(cs_summary, cs_summary_data, by=c("cs_id_soma", "cs_id_olink"))
+
+``` 
+
+
+```{r}
+## Join in protein key listing all SeqIDs/OlinkIDs/correlation for each uniprot ID
+cs_summary<-left_join(cs_summary, protein_key)
+
+cs_summary<-cs_summary%>%mutate(SeqId_Soma = ifelse(is.na(SeqId_Soma), SeqId_Most_Correlated, SeqId_Soma))%>%
+  mutate(OlinkID = ifelse(is.na(OlinkID), OlinkID_Most_Correlated, OlinkID))
+
+# Select columns of interest, filter down to one row per soma / olink CS pair
+cs_summary<-cs_summary%>% distinct(cs_id_soma, cs_id_olink, .keep_all = T)
+```
+
+
+
+
+```{r}
+# Make indicator column for summary by probe
+summary_by_probe <- cs_summary %>%
+  group_by(SeqId_Soma) %>%
+  mutate(
+    SeqID_has_transpQTL = ifelse(any(credible_set_is_significant_soma == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_has_platform_concordant_transpQTL = ifelse(any(concordant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_has_platform_discordant_trans_pQTL = ifelse(any(concordant == FALSE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_ancestry_differentiated_transpQTL = ifelse(any(Soma_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_VEP_PAV_in_trans = ifelse(any(Soma_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_VEP_PAV_for_Protein_Encoding_Gene_in_trans = ifelse(any(Soma_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_trans_pQTL_that_contains_GTEx_cis_eQTL = ifelse(any(SomaScan_CS_contains_GTEx_cis_eQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_trans_pQTL_that_contains_MS_pQTL = ifelse(any(Soma_CS_contains_MS_pQTL_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_trans_pQTL_that_contains_MS_PAV = ifelse(any(Soma_CS_contains_MS_PAV_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_previously_reported_deCODE_trans_pQTL = ifelse(any(Soma_CS_Region_Contains_deCODE_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_previously_reported_UKB_trans_pQTL = ifelse(any(Soma_CS_Region_Contains_UKB_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_transpQTL_in_Platform_Overlapping_Region = ifelse(any(Soma_CS_in_Platform_Overlapping_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_transpQTL_in_Platform_Specific_Region = ifelse(any(Soma_CS_in_Platform_Specific_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_transpQTL_in_Pleiotropic_Region = ifelse(any(Soma_CS_in_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_transpQTL_in_Platform_Shared_Pleiotropic_Region = ifelse(any(Soma_CS_in_Platform_Shared_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    SeqID_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region = ifelse(any(Soma_CS_in_Platform_Specific_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE)
+    ) %>%
+  ungroup() %>%
+  
+  group_by(OlinkID) %>%
+  mutate(
+    OlinkID_has_transpQTL = ifelse(any(credible_set_is_significant_olink == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_has_platform_concordant_transpQTL = ifelse(any(concordant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_has_platform_discordant_transpQTL = ifelse(any(concordant == FALSE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_ancestry_differentiated_trans_pQTL = ifelse(any(Olink_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_VEP_PAV_in_trans = ifelse(any(Olink_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_VEP_PAV_for_Protein_Encoding_Gene_in_trans = ifelse(any(Olink_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_trans_pQTL_that_contains_GTEx_cis_eQTL = ifelse(any(Olink_CS_contains_GTEx_cis_eQTL == TRUE , na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_trans_pQTL_that_contains_MS_pQTL = ifelse(any(Olink_CS_contains_MS_pQTL_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_trans_pQTL_that_contains_MS_PAV = ifelse(any(Olink_CS_contains_MS_PAV_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_previously_reported_deCODE_trans_pQTL = ifelse(any(Olink_CS_Region_Contains_deCODE_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_previously_reported_UKB_trans_pQTL = ifelse(any(Olink_CS_Region_Contains_UKB_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_transpQTL_in_Platform_Overlapping_Region = ifelse(any(Olink_CS_in_Platform_Overlapping_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_transpQTL_in_Platform_Specific_Region = ifelse(any(Olink_CS_in_Platform_Specific_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_transpQTL_in_Pleiotropic_Region = ifelse(any(Olink_CS_in_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_transpQTL_in_Platform_Shared_Pleiotropic_Region = ifelse(any(Olink_CS_in_Platform_Shared_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    OlinkID_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region = ifelse(any(Olink_CS_in_Platform_Specific_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+  ) %>%
+  ungroup() %>%
+  distinct(SeqId_Soma, OlinkID, .keep_all = TRUE) %>%
+  select(
+    UniProt,SeqId_Soma, OlinkID, 
+    SeqID_has_transpQTL:OlinkID_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region, 
+    region_contains_cis_association_soma, 
+    region_contains_cis_association_olink,
+    n_trans_associations_per_region_soma, 
+    trans_associations_per_region_soma, 
+    n_trans_associations_per_region_olink,
+    trans_associations_per_region_olink,
+    VEP_Genes_in_SomaScan_Region, 
+    VEP_Genes_in_Olink_Region
+  )
+
+summary_by_probe <- left_join(corr, summary_by_probe, by=c("SeqId"="SeqId_Soma",
+                                       "OlinkID"="OlinkID", "UniProt"))
+
+
+# Use mutate_at to replace NA with FALSE in the specified columns
+summary_by_probe <- summary_by_probe %>%
+  mutate_at(vars(
+    SeqID_has_transpQTL:OlinkID_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region), ~ ifelse(is.na(.), FALSE, .))
+
+# Make Indicator column to denote whether UniProt IDs have cis-pQTL on each platform
+summary_by_probe<-summary_by_probe%>%group_by(UniProt)%>%
+  mutate(UniProt_has_trans_pQTL_on_Soma=ifelse(any(SeqID_has_transpQTL==TRUE, na.rm=T), TRUE, FALSE))%>%
+  mutate(UniProt_has_trans_pQTL_on_Olink=ifelse(any(OlinkID_has_transpQTL==TRUE, na.rm=T), TRUE, FALSE))
+
+table(summary_by_probe$UniProt_has_trans_pQTL_on_Soma)
+
+```
+
+
+
+
+
+```{r}
+## Make a summary by UniProt ID  -- ALL proteins
+# Make indicator column for summary by probe
+summary_by_protein <- cs_summary %>%
+  group_by(UniProt) %>%
+
+  mutate(
+    UniProt_has_trans_pQTL_on_Soma = ifelse(any(credible_set_is_significant_soma == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_has_overlapping_trans_pQTL = ifelse(any(credible_sets_overlap == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_has_platform_concordant_trans_pQTL = ifelse(any(concordant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_has_platform_discordant_trans_pQTL = ifelse(any(concordant == FALSE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_ancestry_differentiated_trans_pQTL_on_Soma = ifelse(any(Soma_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_VEP_PAV_on_Soma = ifelse(any(Soma_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_Ancestry_Differentiated_Variant_on_Soma = ifelse(any(Soma_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_trans_pQTL_that_contains_GTEx_cis_pQTL = ifelse(any(SomaScan_CS_contains_GTEx_cis_eQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_pQTL_on_Soma = ifelse(any(Soma_CS_contains_MS_pQTL_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_PAV_on_Soma = ifelse(any(Soma_CS_contains_MS_PAV_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_previously_reported_deCODE_trans_pQTL = ifelse(any(Soma_CS_Region_Contains_deCODE_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_previously_reported_UKB_trans_pQTL = ifelse(any(Soma_CS_Region_Contains_UKB_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Overlapping_Region_on_Soma = ifelse(any(Soma_CS_in_Platform_Overlapping_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Specific_Region_on_Soma = ifelse(any(Soma_CS_in_Platform_Specific_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Pleiotropic_Region_on_Soma = ifelse(any(Soma_CS_in_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Shared_Pleiotropic_Region_on_Soma = ifelse(any(Soma_CS_in_Platform_Shared_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Soma = ifelse(any(Soma_CS_in_Platform_Specific_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    trans_pQTL_regions_UniProt_Associates_with_on_Soma = toString(unique(region_id_soma[!is.na(region_id_soma) & !is.na(cs_id_soma)])),
+    n_trans_pQTL_regions_UniProt_Associates_with_on_Soma = n_distinct(region_id_soma[!is.na(region_id_soma) & !is.na(cs_id_soma)]),
+    
+    UniProt_has_trans_pQTL_on_Olink = ifelse(any(credible_set_is_significant_olink == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_ancestry_differentiated_trans_pQTL_on_Olink = ifelse(any(Olink_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_VEP_PAV_on_Olink = ifelse(any(Olink_CS_contains_VEP_PAV == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Olink = ifelse(any(Olink_CS_contains_Ancestry_Differentiated_Variant == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_trans_pQTL_that_contains_GTEx_cis_pQTL_on_Olink = ifelse(any(Olink_CS_contains_GTEx_cis_eQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_pQTL_on_Olink = ifelse(any(Olink_CS_contains_MS_pQTL_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_MS_PAV_on_Olink = ifelse(any(Olink_CS_contains_MS_PAV_Same_Protein == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_previously_reported_deCODE_trans_pQTL = ifelse(any(Olink_CS_Region_Contains_deCODE_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_previously_reported_UKB_trans_pQTL = ifelse(any(Olink_CS_Region_Contains_UKB_transpQTL == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Overlapping_Region_on_Olink = ifelse(any(Olink_CS_in_Platform_Overlapping_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Specific_Region_on_Olink = ifelse(any(Olink_CS_in_Platform_Specific_Trans_pQTL_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Pleiotropic_Region_on_Olink = ifelse(any(Olink_CS_in_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Shared_Pleiotropic_Region_on_Olink = ifelse(any(Olink_CS_in_Platform_Shared_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink = ifelse(any(Olink_CS_in_Platform_Specific_Pleiotropic_Region == TRUE, na.rm = TRUE), TRUE, FALSE),
+    trans_pQTL_regions_UniProt_Associates_with_on_Olink = toString(unique(region_id_olink[!is.na(region_id_olink) & !is.na(cs_id_olink)])),
+    n_trans_pQTL_regions_UniProt_Associates_with_on_Olink = n_distinct(region_id_olink[!is.na(region_id_olink) & !is.na(cs_id_olink)])
+  ) %>%
+  ungroup() %>%
+  distinct(UniProt, .keep_all = TRUE) %>%
+  select(
+    UniProt, SeqId_Soma, OlinkID, pair_rank, Inter_Platform_Correlation, 
+    UniProt_has_trans_pQTL_on_Soma,
+    UniProt_has_trans_pQTL_on_Olink, 
+    UniProt_has_overlapping_trans_pQTL:UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink, 
+    region_id_soma, region_id_olink, 
+    region_contains_cis_association_soma, 
+    region_contains_cis_association_olink,
+    n_trans_associations_per_region_soma,
+    trans_associations_per_region_soma, 
+    n_trans_associations_per_region_olink,
+    trans_associations_per_region_olink,
+    trans_pQTL_regions_UniProt_Associates_with_on_Soma,
+    n_trans_pQTL_regions_UniProt_Associates_with_on_Soma,
+    trans_pQTL_regions_UniProt_Associates_with_on_Olink,
+    n_trans_pQTL_regions_UniProt_Associates_with_on_Olink
+  )
+
+### Summary by protein
+prot_summary<-left_join(corr, summary_by_protein, by=c("SeqId"="SeqId_Soma", 
+                                                       "OlinkID", 
+                                                       "UniProt"))
+
+prot_summary <- prot_summary %>%
+  mutate(across(UniProt_has_trans_pQTL_on_Soma:UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink, 
+                ~ ifelse(is.na(.), FALSE, .)))
+
+# Select columns
+prot_summary<-prot_summary%>%select(UniProt, 
+                      Target.Name, 
+                      Target.Full.Name, 
+                       pair_rank.x,
+                      correlation, 
+                      UniProt_has_trans_pQTL_on_Soma, 
+                      UniProt_has_trans_pQTL_on_Olink,
+                      UniProt_has_overlapping_trans_pQTL:UniProt_associates_with_transpQTL_in_Platform_Specific_Pleiotropic_Region_on_Olink, 
+                      trans_pQTL_regions_UniProt_Associates_with_on_Soma,
+                      n_trans_pQTL_regions_UniProt_Associates_with_on_Soma,
+    trans_pQTL_regions_UniProt_Associates_with_on_Olink,
+    n_trans_pQTL_regions_UniProt_Associates_with_on_Olink)%>%
+  rename("pair_rank"="pair_rank.x")
+
+prot_summary$pair_rank.y<-NULL
+
+```
+
+
+
+
+
+
+```{r}
+write.table(cs_summary, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_transpqtl_summary_per_credible_set_pair_ALLprobes.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(summary_by_probe, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_transpqtl_summary_per_probe_pair_ALLprobes.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(prot_summary, 
+             paste0(output_dir, '/mesa_soma7k_olink3k_transpqtl_summary_per_UniProtID_ALLprobes.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+

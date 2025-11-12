@@ -1,0 +1,1139 @@
+Annotation begins. (WGSA095)
+Thu Aug 22 11:25:06 EDT 2024
+Mapping hg38 to hg19 ...
+nvariant=20597
+nchr=23
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+nfound=20533
+nvariant=1056
+nchr=23
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+nfound=1056
+Done. 
+Thu Aug 22 12:25:59 EDT 2024
+Preparing input files ...
+Done. 
+Thu Aug 22 12:26:01 EDT 2024
+Searching integrated SNV annotations ..
+nchr=23
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+ntotal=20597 nmissing=0
+Done. 
+Fri Aug 23 17:14:48 EDT 2024
+Searching dbSNP ...
+nsnp=20597
+nchr=23
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+nsnp=20597 dbSNP found:20594
+Done. 
+Fri Aug 23 17:26:47 EDT 2024
+Searching snoRNA/miRNA annotation ...
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=1
+Done. 
+Fri Aug 23 17:26:51 EDT 2024
+Searching miRNA target annotation ...
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=22
+Done. 
+Fri Aug 23 17:26:56 EDT 2024
+Searching dbscSNV ...
+1
+1000001
+2000001
+3000001
+4000001
+5000001
+6000001
+7000001
+8000001
+9000001
+10000001
+11000001
+12000001
+13000001
+14000001
+15000001
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.4.gz
+total:20597.0
+found:105.0
+Done. 
+Fri Aug 23 17:27:33 EDT 2024
+Searching usDSM ...
+searching chr.
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.5.gz
+total:20597.0
+found:327.0
+Done. 
+Fri Aug 23 17:27:50 EDT 2024
+Searching SpliceAI ..
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=12057
+Done. 
+Fri Aug 23 19:30:35 EDT 2024
+Searching GWAS catalog ...
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=1714
+Done. 
+Fri Aug 23 19:30:40 EDT 2024
+Searching GRASP2 ...
+total=20597
+found=6573
+Done. 
+Fri Aug 23 19:31:06 EDT 2024
+Searching clinvar ...
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=1112
+Done. 
+Fri Aug 23 19:31:13 EDT 2024
+Searching GTEx eQTL ...
+searching chromosome:11
+searching chromosome:22
+searching chromosome:12
+searching chromosome:13
+searching chromosome:14
+searching chromosome:15
+searching chromosome:16
+searching chromosome:17
+searching chromosome:18
+searching chromosome:19
+searching chromosome:1
+searching chromosome:2
+searching chromosome:3
+searching chromosome:4
+searching chromosome:5
+searching chromosome:6
+searching chromosome:7
+searching chromosome:8
+searching chromosome:X
+searching chromosome:9
+searching chromosome:20
+searching chromosome:10
+searching chromosome:21
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.10.gz found=16739.0
+Done. 
+Fri Aug 23 19:36:58 EDT 2024
+Searching PhyloP_241_mammals conservation score ...
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.11.gz ntotal=20597 nmissing=11
+Done. 
+Fri Aug 23 19:59:10 EDT 2024
+Searching GERP++ conservation score ...
+nsnp=20534
+searching 11
+searching 22
+searching 12
+searching 13
+searching 14
+searching 15
+searching 16
+searching 17
+searching 18
+searching 19
+searching .
+unsupported chromosome:.
+searching 1
+searching 2
+searching 3
+searching 4
+searching 5
+searching 6
+searching 7
+searching 8
+searching X
+searching 9
+searching 20
+searching 10
+searching 21
+nfound=18996
+Done. 
+Fri Aug 23 20:09:34 EDT 2024
+Searching gnomAD consortium exomes subset allele frequencies ...
+nsnp=20597
+searching chr11
+searching chr22
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr1
+searching chr2
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chrX
+searching chr9
+searching chr20
+searching chr10
+searching chr21
+nsnp=20597
+nsnp=20597
+nfound=1636
+Done. 
+Fri Aug 23 20:11:03 EDT 2024
+Searching gnomAD consortium genomes subset allele frequencies ...
+nsnp=20597
+searching chr11
+searching chr22
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr1
+searching chr2
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chrX
+searching chr9
+searching chr20
+searching chr10
+searching chr21
+nsnp=20597
+nsnp=20597
+nfound=20568
+Done. 
+Fri Aug 23 21:12:20 EDT 2024
+Searching RegulomeDB scores ...
+nsnp=20534
+nchr=24
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+nsnp=20534
+nfound=20533
+Done. 
+Fri Aug 23 21:49:13 EDT 2024
+Searching funseq-like noncoding scores ...
+nsnp=20534
+nchr=24
+searching chrX
+funseq done
+searching chr9
+funseq done
+searching chr8
+funseq done
+searching chr7
+funseq done
+searching chr6
+funseq done
+searching chr5
+funseq done
+searching chr4
+funseq done
+searching chr3
+funseq done
+searching chr22
+funseq done
+searching chr21
+funseq done
+searching chr20
+funseq done
+searching chr2
+funseq done
+searching chr19
+funseq done
+searching chr18
+funseq done
+searching chr17
+funseq done
+searching chr16
+funseq done
+searching chr15
+funseq done
+searching chr14
+funseq done
+searching chr13
+funseq done
+searching chr12
+funseq done
+searching chr11
+funseq done
+searching chr10
+funseq done
+searching chr1
+funseq done
+searching chr.
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.16.gz
+total:20597.0
+found:5890.0
+Done. 
+Fri Aug 23 22:44:08 EDT 2024
+Searching CADD scores ..
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.17.gz
+total:20597.0
+found:20597.0
+Done. 
+Sat Aug 24 00:24:05 EDT 2024
+Searching fathmm-MKL scores ..
+searching chr.
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.18.gz
+total:20597.0
+found:20418.0
+Done. 
+Sat Aug 24 02:09:42 EDT 2024
+Searching fathmm-XF scores ..
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.19.gz
+total:20597.0
+found:20172.0
+Done. 
+Sat Aug 24 03:31:27 EDT 2024
+Searching MACIE scores ..
+nsnp=20534
+searching chr11
+searching chr22
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr.
+/work/users/j/n/jnichol/resources/MACIE/MACIE_hg19_coding.tab.bgz.chr..rearranged.gz not found
+searching chr1
+searching chr2
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chrX
+/work/users/j/n/jnichol/resources/MACIE/MACIE_hg19_coding.tab.bgz.chrX.rearranged.gz not found
+searching chr9
+searching chr20
+searching chr10
+searching chr21
+nsnp=20534
+nsnp=20534
+nfound=20179
+Done. 
+Sat Aug 24 06:02:11 EDT 2024
+Searching ORegAnno regulatory annotations ..
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=3252
+Done. 
+Sat Aug 24 06:03:23 EDT 2024
+Searching ENCODE TFBS annotations ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20534
+nsnp=20534
+nfound=4466
+Done. 
+Sat Aug 24 06:06:55 EDT 2024
+Searching ENCODE Dnase annotations ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20534
+nsnp=20534
+nfound=4462
+Done. 
+Sat Aug 24 06:08:05 EDT 2024
+Searching EnhancerFinder ..
+nsnp=20534
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_step1_hg19.bed.gz.chr..gz
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_brain_hg19.bed.gz.chr..gz
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_heart_hg19.bed.gz.chr..gz
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_limb_hg19.bed.gz.chr..gz
+nsnp=20534
+nfound=1270
+Done. 
+Sat Aug 24 06:08:55 EDT 2024
+Searching SuperEnhancer ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20534
+nsnp=20534
+nfound=5598
+Done. 
+Sat Aug 24 06:12:11 EDT 2024
+Searching FANTOM5 permissive enhancer annotations ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20324
+nsnp=20324
+nfound=210
+Done. 
+Sat Aug 24 06:12:21 EDT 2024
+Searching FANTOM5 robust enhancer annotations ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20384
+nsnp=20384
+nfound=150
+Done. 
+Sat Aug 24 06:12:30 EDT 2024
+Searching FANTOM5 enhancer target annotations ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20534
+nsnp=20534
+nfound=127
+Done. 
+Sat Aug 24 06:12:42 EDT 2024
+Searching FANTOM5 permissive CAGE peaks ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20112
+nsnp=20112
+nfound=422
+Done. 
+Sat Aug 24 06:12:55 EDT 2024
+Searching FANTOM5 robust CAGE peaks ..
+nsnp=20534
+unsupported chromosome:.
+nsnp=20363
+nsnp=20363
+nfound=171
+Done. 
+Sat Aug 24 06:13:05 EDT 2024
+Searching Genehancer ..
+nsnp=20534
+nsnp=20534
+nsnp=20534
+nfound=4149
+Done. 
+Sat Aug 24 06:13:39 EDT 2024
+Searching Ensembl Regulatory Build Overviews ..
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=5396
+Done. 
+Sat Aug 24 06:14:23 EDT 2024
+Searching Ensembl Regulatory Build TFBS annotations ..
+nsnp=20597
+nsnp=20597
+nsnp=20597
+nfound=5971
+Done. 
+Sat Aug 24 06:24:31 EDT 2024
+Searching dbNSFP_variant ..
+Searching based on hg38 coordinates:
+	Searching chr1
+	Searching chr10
+	Searching chr11
+	Searching chr12
+	Searching chr13
+	Searching chr14
+	Searching chr15
+	Searching chr16
+	Searching chr17
+	Searching chr18
+	Searching chr19
+	Searching chr2
+	Searching chr20
+	Searching chr21
+	Searching chr22
+	Searching chr3
+	Searching chr4
+	Searching chr5
+	Searching chr6
+	Searching chr7
+	Searching chr8
+	Searching chr9
+	Searching chrX
+
+779 SNP(s) are found. Written to /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.0.gz.dbNSFP.out
+19818 SNP(s) are not found. Written to /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.0.gz.dbNSFP.out.err
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.34.gz found=779.0
+Done. 
+Sat Aug 24 06:59:18 EDT 2024
+SNV annotation done. 
+Sat Aug 24 06:59:19 EDT 2024
+Preparing input files ...
+nvariant=2435
+nchr=23
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+nfound=2432
+Done. 
+Sat Aug 24 07:28:45 EDT 2024
+Running ANNOVAR/Ensembl indel annotations ..
+1 /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.ANNOVAR.ensembl.summary.gz.rowcompressed.gz
+Done. 
+Sat Aug 24 07:28:50 EDT 2024
+Running ANNOVAR/Refseq indel annotations ..
+1 /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.ANNOVAR.refseq.summary.gz.rowcompressed.gz
+Done. 
+Sat Aug 24 07:28:51 EDT 2024
+Running SnpEff/Ensembl indel annotations ..
+1 /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.vcf.snpEff_ensembl.out.summary.gz.rowcompressed.gz
+Done. 
+Sat Aug 24 07:32:34 EDT 2024
+Running SnpEff/Refseq indel annotations ..
+1 /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.vcf.snpEff_refseq.out.summary.gz.rowcompressed.gz
+Done. 
+Sat Aug 24 07:35:17 EDT 2024
+Running VEP indel annotations ..
+ total=0
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.vcf.vepout.gz
+1 /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.vcf.vepout.ensembl.summary.gz.rowcompressed.gz
+1 /proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation.in.36.gz.vcf.vepout.refseq.summary.gz.rowcompressed.gz
+Done. 
+Sat Aug 24 07:35:22 EDT 2024
+Searching dbSNP ..
+Done. 
+Sat Aug 24 07:35:23 EDT 2024
+Running MetaRNN for indels ...
+Searching MetaRNN outputs for indels ...
+Done. 
+Sat Aug 24 07:35:24 EDT 2024
+Searching GWAS catalog ..
+Done. 
+Sat Aug 24 07:35:24 EDT 2024
+Searching GRASP2 ..
+Done. 
+Sat Aug 24 07:35:25 EDT 2024
+Searching clinvar ..
+Done. 
+Sat Aug 24 07:35:26 EDT 2024
+Searching GTEx eQTL ...
+Done. 
+Sat Aug 24 07:35:26 EDT 2024
+Searching gnomAD consortium exomes subset allele frequencies ...
+Done. 
+Sat Aug 24 07:35:26 EDT 2024
+Searching gnomAD consortium genomes subset allele frequencies ...
+Done. 
+Sat Aug 24 07:35:27 EDT 2024
+Searching dbscSNV ..
+1
+1000001
+2000001
+3000001
+4000001
+5000001
+6000001
+7000001
+8000001
+9000001
+10000001
+11000001
+12000001
+13000001
+14000001
+15000001
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation2.in.0.gz
+total:2435.0
+found:3.0
+Done. 
+Sat Aug 24 07:36:33 EDT 2024
+Searching usDSM ..
+searching chr.
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation2.in.1.gz
+total:2435.0
+found:2.0
+Done. 
+Sat Aug 24 07:37:01 EDT 2024
+Searching SpliceAI outputs for indels ...
+nsnp=2435
+nsnp=2435
+nsnp=2435
+nfound=415
+Done. 
+Sat Aug 24 09:52:07 EDT 2024
+Searching snoRNA/miRNA annotation ..
+nsnp=2435
+nsnp=2435
+nsnp=2435
+nfound=0
+Done. 
+Sat Aug 24 09:52:08 EDT 2024
+Searching miRNA target annotation ..
+nsnp=2435
+nsnp=2435
+nsnp=2435
+nfound=0
+Done. 
+Sat Aug 24 09:52:10 EDT 2024
+Searching PhyloP_241_mammals conservation scores ..
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation2.in.5.gz ntotal=2435 nmissing=0
+Done. 
+Sat Aug 24 10:15:10 EDT 2024
+Searching GERP++ conservation scores ..
+nsnp=2433
+searching 11
+searching 22
+searching 12
+searching 13
+searching 14
+searching 15
+searching 16
+searching 17
+searching 18
+searching 19
+searching .
+unsupported chromosome:.
+searching 1
+searching 2
+searching 3
+searching 4
+searching 5
+searching 6
+searching 7
+searching 8
+searching X
+searching 9
+searching 20
+searching 10
+searching 21
+nfound=2204
+Done. 
+Sat Aug 24 10:26:51 EDT 2024
+Searching RegulomeDB scores ..
+nsnp=2433
+nchr=24
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+nsnp=2433
+nfound=2432
+Done. 
+Sat Aug 24 11:01:50 EDT 2024
+Searching funseq-like noncoding scores ..
+nsnp=2433
+nchr=24
+searching chrX
+funseq done
+searching chr9
+funseq done
+searching chr8
+funseq done
+searching chr7
+funseq done
+searching chr6
+funseq done
+searching chr5
+funseq done
+searching chr4
+funseq done
+searching chr3
+funseq done
+searching chr22
+funseq done
+searching chr21
+funseq done
+searching chr20
+funseq done
+searching chr2
+funseq done
+searching chr19
+funseq done
+searching chr18
+funseq done
+searching chr17
+funseq done
+searching chr16
+funseq done
+searching chr15
+funseq done
+searching chr14
+funseq done
+searching chr13
+funseq done
+searching chr12
+funseq done
+searching chr11
+funseq done
+searching chr10
+funseq done
+searching chr1
+funseq done
+searching chr.
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation2.in.8.gz
+total:2435.0
+found:221.0
+Done. 
+Sat Aug 24 11:46:22 EDT 2024
+Searching fathmm-MKL scores ..
+searching chr.
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation2.in.9.gz
+total:2435.0
+found:684.0
+Done. 
+Sat Aug 24 13:28:43 EDT 2024
+Searching fathmm-XF scores ..
+searching chr1
+searching chr10
+searching chr11
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr2
+searching chr20
+searching chr21
+searching chr22
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chr9
+searching chrX
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/02_wgsa_lookups/work/annotation2.in.10.gz
+total:2435.0
+found:682.0
+Done. 
+Sat Aug 24 14:54:18 EDT 2024
+Searching MACIE scores ..
+nsnp=2433
+searching chr11
+searching chr22
+searching chr12
+searching chr13
+searching chr14
+searching chr15
+searching chr16
+searching chr17
+searching chr18
+searching chr19
+searching chr.
+/work/users/j/n/jnichol/resources/MACIE/MACIE_hg19_coding.tab.bgz.chr..rearranged.gz not found
+searching chr1
+searching chr2
+searching chr3
+searching chr4
+searching chr5
+searching chr6
+searching chr7
+searching chr8
+searching chrX
+/work/users/j/n/jnichol/resources/MACIE/MACIE_hg19_coding.tab.bgz.chrX.rearranged.gz not found
+searching chr9
+searching chr20
+searching chr10
+searching chr21
+nsnp=2433
+nsnp=2433
+nfound=682
+Done. 
+Sat Aug 24 17:01:12 EDT 2024
+Searching ORegAnno regulatory annotations ..
+nsnp=2435
+nsnp=2435
+nsnp=2435
+nfound=475
+Done. 
+Sat Aug 24 17:01:42 EDT 2024
+Searching ENCODE TFBS annotations ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2433
+nsnp=2433
+nfound=531
+Done. 
+Sat Aug 24 17:03:17 EDT 2024
+Searching ENCODE Dnase annotations ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2433
+nsnp=2433
+nfound=496
+Done. 
+Sat Aug 24 17:03:44 EDT 2024
+Searching EnhancerFinder ..
+nsnp=2433
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_step1_hg19.bed.gz.chr..gz
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_brain_hg19.bed.gz.chr..gz
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_heart_hg19.bed.gz.chr..gz
+file not found:/work/users/j/n/jnichol/resources/EnhancerFinder/enhancerfinder_limb_hg19.bed.gz.chr..gz
+nsnp=2433
+nfound=197
+Done. 
+Sat Aug 24 17:04:01 EDT 2024
+Searching SuperEnhancer ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2433
+nsnp=2433
+nfound=679
+Done. 
+Sat Aug 24 17:06:03 EDT 2024
+Searching FANTOM5 permissive enhancer annotations ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2395
+nsnp=2395
+nfound=38
+Done. 
+Sat Aug 24 17:06:06 EDT 2024
+Searching FANTOM5 robust enhancer annotations ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2398
+nsnp=2398
+nfound=35
+Done. 
+Sat Aug 24 17:06:09 EDT 2024
+Searching FANTOM5 enhancer target annotations ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2433
+nsnp=2433
+nfound=33
+Done. 
+Sat Aug 24 17:06:12 EDT 2024
+Searching FANTOM5 permissive CAGE peaks ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2398
+nsnp=2398
+nfound=35
+Done. 
+Sat Aug 24 17:06:19 EDT 2024
+Searching FANTOM5 robust CAGE peaks ..
+nsnp=2433
+unsupported chromosome:.
+nsnp=2416
+nsnp=2416
+nfound=17
+Done. 
+Sat Aug 24 17:06:23 EDT 2024
+Searching Genehancer ..
+nsnp=2433
+nsnp=2433
+nsnp=2433
+nfound=489
+Done. 
+Sat Aug 24 17:06:49 EDT 2024
+Searching Ensembl Regulatory Build Overviews ..
+nsnp=2435
+nsnp=2435
+nsnp=2435
+nfound=654
+Done. 
+Sat Aug 24 17:07:25 EDT 2024
+Searching Ensembl Regulatory Build TFBS annotations ..
+nsnp=2435
+nsnp=2435
+nsnp=2435
+nfound=694
+Done. 
+Sat Aug 24 17:17:00 EDT 2024
+Preparing indel annotation output ..
+Done. 
+Sat Aug 24 17:17:01 EDT 2024
+InDel annotation done. 
+Sat Aug 24 17:17:01 EDT 2024

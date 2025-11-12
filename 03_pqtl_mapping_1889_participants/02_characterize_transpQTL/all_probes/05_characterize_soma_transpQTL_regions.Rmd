@@ -1,0 +1,229 @@
+---
+title: "characterize_soma_regions"
+author: "J Nicholas"
+date: "2024-09-26"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+This script: 
+1. Filters to leads of each credible set
+2. Defines 1MB windows around each lead 
+3. Assess which 1MB windows overlap and merges windows that do overlap to create a list of trans-pQTL regions
+4. Maps lead variants to the regions they fall into 
+5. Joins credible set IDs with lead variants mapped to regions
+
+Result = a file with one row per credible set ID containing the region the trans-pQTL signal falls into  
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/04_transpqtl_regions/all_probes"
+
+# Read in significant trans-pQTL credible sets  
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/soma7k/trans/formatted_credible_sets/mesa.soma7k.trans.p1e-11.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+# Read in significant cis-pQTL credible sets -- fully annotated
+cis<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+```
+
+
+```{r}
+dat$cs_number<-dat$cs_id
+  
+# Use a regular expression to split at the last occurrence of '_'
+dat$before_last_delimiter <- sub("_(?!.*_)", "", dat$cs_number, perl = TRUE)
+dat$cs <- sub(".*_", "", dat$cs_number)
+
+dat$before_last_delimiter<-NULL
+
+dat<-dat%>%dplyr::select(cs_id, cs, everything())
+
+# Check number 
+dat%>%filter(lead==TRUE)%>%distinct(cs_id) #764
+
+dat_leads<-dat%>%filter(lead==TRUE)%>%
+  distinct(cs_id, .keep_all = T)%>%
+  arrange(locus_id, cs)
+
+dat_leads$variant_id_dup<-dat_leads$variant_id
+
+dat_leads <- tidyr::separate(dat_leads, variant_id_dup, into = c("chromosome", "pos", "ref", "alt"), sep = ":", remove = FALSE)%>%
+  distinct(variant_id, .keep_all = TRUE) 
+```
+
+```{r} 
+# Define your window size
+window <- 1000000
+
+# Process the data
+updated_regions <- dat_leads %>%
+  dplyr::select(chromosome, pos, PVAL) %>%
+  mutate(pos = as.numeric(pos)) %>%
+  mutate(region_start = pos - (window / 2)) %>% # Define 1MB window around each lead variant
+  mutate(region_end = pos + (window / 2)) %>%
+  
+  group_by(chromosome) %>%
+  arrange(region_start) %>%
+  
+  # If regions overlap -- merge them
+  mutate(merged = FALSE) %>% # Make indicator column to denote if a given region was merged
+  do({
+    # Create a temporary data frame
+    temp_df <- .
+    
+    # Initialize an empty list to store merged regions
+    merged_list <- list()
+    
+    # Initialize bounds for merging
+    current_start <- temp_df$region_start[1] 
+    current_end <- temp_df$region_end[1]
+    
+    # Loop through each region to check for overlaps
+    for (i in 1:nrow(temp_df)) {
+      if (temp_df$region_start[i] <= current_end) {
+        # Overlapping regions: update bounds
+        current_end <- max(current_end, temp_df$region_end[i])
+        temp_df$merged[i] <- TRUE
+      } else {
+        # Non-overlapping region: finalize current merged region
+        merged_list[[length(merged_list) + 1]] <- data.frame(region_start = current_start, region_end = current_end)
+        # Start a new region
+        current_start <- temp_df$region_start[i]
+        current_end <- temp_df$region_end[i]
+      }
+    }
+    
+    # Append the last merged region
+    merged_list[[length(merged_list) + 1]] <- data.frame(region_start = current_start, region_end = current_end)
+    
+    # Create a data frame from the merged list
+    merged_df <- bind_rows(merged_list) %>%
+      mutate(merged = TRUE)
+    
+    # Combine merged and non-merged regions
+    final_df <- temp_df %>%
+      filter(!merged) %>%
+      dplyr::select(region_start, region_end) %>%
+      bind_rows(merged_df)
+    
+    # Return the combined results
+    final_df
+  }) %>%
+  
+  ungroup()
+
+
+updated_regions<-updated_regions%>%group_by(chromosome, region_start)%>%
+  arrange(desc(merged))%>%
+  distinct(chromosome, region_start, .keep_all = T)%>%
+  ungroup()
+
+```
+
+
+```{r}
+### Map lead variants to regions ###
+
+# Select lead variants
+dat_lead_snps<-dat_leads%>%dplyr::select(variant_id, chromosome, pos)%>%
+  distinct(variant_id, .keep_all = T)
+
+# Map lead variants to regions 
+mapped_dat<-full_join(updated_regions, dat_lead_snps, by=c("chromosome"))%>%
+  mutate(pos=as.numeric(pos))%>%
+  filter(pos>=region_start & pos<=region_end)
+
+
+# Make easy to read region IDs 
+mapped_dat<-mapped_dat%>%group_by(chromosome) %>%
+  mutate(region_number = dense_rank(region_start)) %>%
+  ungroup()%>%  # Ungroup after creating the region number
+  mutate(region_id=paste0(chromosome, "_", region_number))%>%
+  dplyr::select(region_id, everything())
+
+# make sure all variants ended up in a region
+dat_lead_snps%>%filter(!variant_id %in% mapped_dat$variant_id) #0 -- good!
+
+### At this point, mapped_dat contains one row per lead variant
+```
+
+
+```{r}
+# Now, since the same variant ID sometimes lead variant with >1 trans-pQTL associations, joining in credible set IDs and info
+dat_leads_cs<-dat%>%dplyr::select(variant_id, cs_id, lead, PVAL, B, B_SE, SeqId_Soma, Entrez.Gene.Name)%>%
+  filter(lead==TRUE)%>%
+  distinct(variant_id, cs_id, .keep_all = T)
+
+mapped_dat<-full_join(mapped_dat, dat_leads_cs, by=c("variant_id"))%>%
+  arrange(region_id)
+
+# at this point, mapped dat contains one row per credible set / lead variant 
+```
+
+
+```{r}
+## Annotate number of traits associated with region  
+mapped_dat<-mapped_dat%>%group_by(region_id)%>%
+  mutate(n_trans_associations_per_region=n_distinct(Entrez.Gene.Name))%>%
+  mutate(trans_associations_per_region=toString(unique(Entrez.Gene.Name)))%>% 
+  mutate(pleiotropic_region=ifelse(n_trans_associations_per_region>=5, TRUE, FALSE))%>% # make indicator column to denotate pleiotropic regions!!
+  mutate(most_significant_transpqtl_cs_per_region = cs_id[which.min(PVAL)]) %>% # list credible set id of most significant trans-pQTL CS per region
+  ungroup()  
+
+cis<-cis%>%filter(lead_soma==TRUE)%>%
+  dplyr::select(cs_id_soma, Entrez.Gene.Name, concordant, variant_id, Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, soma_direction)%>%
+  rename(cis_cs_id_soma=cs_id_soma, 
+         cis_Entrez.Gene.Name=Entrez.Gene.Name, 
+         cis_concordant=concordant,
+         cis_variant_id=variant_id,
+         cis_Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene=Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene,
+         cis_soma_direction=soma_direction)%>%
+  tidyr::separate(cis_variant_id, into=c("chromosome", "pos_cis"))%>%
+  mutate(pos_cis=as.numeric(pos_cis))
+
+
+mapped_cis<-full_join(mapped_dat, cis, by=c("chromosome"))%>%
+  filter(pos_cis>=region_start, pos_cis<=region_end)%>%
+  group_by(region_id)%>%
+  mutate(cis_associations_per_region=toString(unique(cis_Entrez.Gene.Name)))%>%
+  mutate(n_cis_associations_per_region=n_distinct(cis_Entrez.Gene.Name))%>%
+  distinct(region_id, .keep_all = T)%>%
+  dplyr::select(region_id, n_cis_associations_per_region, cis_associations_per_region)
+
+mapped_dat<-left_join(mapped_dat, mapped_cis)%>%
+  group_by(region_id)%>%
+  mutate(region_contains_cis_association=ifelse(any(!is.na(n_cis_associations_per_region)), TRUE, FALSE))%>%
+  ungroup() 
+
+### mapped_dat dataframe contains one row per credible set 
+```
+
+
+```{r}
+mapped_dat%>%filter(pleiotropic_region==TRUE)%>%
+  distinct(region_id, .keep_all = T)%>%
+  dplyr::select(region_id, variant_id, n_trans_associations_per_region, trans_associations_per_region) #25 pleiotropic regions on soma
+```
+
+
+```{r}
+write.table(mapped_dat, 
+              paste0(output_dir, '/mesa_soma7k_transpqtl_regions_annotated.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+
+
+
+
+
+

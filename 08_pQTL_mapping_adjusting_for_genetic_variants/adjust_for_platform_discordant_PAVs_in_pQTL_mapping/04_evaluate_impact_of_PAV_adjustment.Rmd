@@ -1,0 +1,564 @@
+---
+title: "04_compare_adjusted_vs_nonadjusted_pqtl"
+author: "J Nicholas"
+date: "2024-12-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(stringr)
+```
+
+```{r}
+### READ IN PAV ADJUSTED RESULTS
+dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/"
+
+#olink_cs_adj<-read.delim(paste0(dir, '/olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.unfiltered.output.cis.susie.credible.sets.txt'))
+
+olink_cs_adj<-read.delim(paste0(dir, 'olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.p5e-08.significant.cis.susie.credible.sets.txt'))
+
+
+olink_sumstats_adj<-read.delim(paste0(dir, '/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.txt'))
+
+#soma_cs_adj<-read.delim(paste0(dir, '/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.unfiltered.output.cis.susie.credible.sets.txt'))
+
+soma_cs_adj<-read.delim(paste0(dir, '/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.p5e-08.significant.cis.susie.credible.sets.txt'))
+
+soma_sumstats_adj<-read.delim(paste0(dir, '/soma7k/cis_nominal/cis_nominal_txt/mesa.soma7k.allchr.cis.nominal.txt'))
+
+### READ IN NON-ADJUSTED RESULTS
+olink_cs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/olink3k/cis_nominal_credible_sets/formatted_results/mesa.olink3k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+#olink_sumstats<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.txt')
+#olink_sumstats<-olink_sumstats%>%filter(variant_id %in% olink_sumstats_adj$variant_id)
+
+soma_cs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/soma7k/cis_nominal_credible_sets/formatted_results/mesa.soma7k.allchr.p5e-08.significant.cis.susie.credible.sets.REMOVED.CS.IN.LD.txt')
+
+#soma_sumstats<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/soma7k/cis_nominal/cis_nominal_txt/mesa.soma7k.allchr.cis.nominal.txt')
+
+#soma_sumstats<-soma_sumstats%>%filter(variant_id %in% soma_sumstats_adj$variant_id)
+
+all_cs<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+disc<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_per_probe_PLATFORM_DISCORDANT_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt')
+
+all_cs<-all_cs%>%filter(Entrez.Gene.Name %in% disc$Entrez.Gene.Name)
+
+results<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+prots<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_full_protein_assay_key_mesa_2708assays_2157proteins.txt')
+```
+
+```{r}
+all_cs
+all_cs%>%filter(variant_id=="chr19:15476534:T:C")
+all_cs%>%filter(variant_id=="chr19:15470359:C:T")
+```
+
+
+
+```{r}
+# Function to convert variant_id format
+convert_variant_id <- function(variant_id) {
+  parts <- strsplit(variant_id, "_")[[1]]
+  chr <- paste0("chr", parts[1])
+  pos <- parts[2]
+  ref <- parts[3]
+  alt <- parts[4]
+  new_format <- paste(chr, ":", pos, ":", ref, ":", alt, sep = "")
+  return(new_format)
+}
+
+# Apply the function to the variant_id column
+olink_sumstats_adj$variant_id <- sapply(olink_sumstats_adj$variant_id, convert_variant_id)
+
+# Apply the function to the variant_id column
+soma_sumstats_adj$variant_id <- sapply(soma_sumstats_adj$variant_id, convert_variant_id)
+
+soma_sumstats_adj$phenotype_id1<-soma_sumstats_adj$phenotype_id
+olink_sumstats_adj$phenotype_id1<-olink_sumstats_adj$phenotype_id
+
+soma_sumstats_adj <- soma_sumstats_adj %>%
+  tidyr::separate(phenotype_id1, into = c("SeqId", "Entrez.Gene.Name", "Adjusted_PAV"), sep = "_", extra = "merge")
+
+olink_sumstats_adj <- olink_sumstats_adj %>%
+  tidyr::separate(phenotype_id1, into = c("OlinkID", "Entrez.Gene.Name", "Adjusted_PAV"), sep = "_", extra = "merge")
+
+# Define the columns to exclude
+exclude_columns <- c("SeqId", "Entrez.Gene.Name", "Adjusted_PAV", "OlinkID", "variant_id")
+
+# Identify the columns to modify
+columns_to_modify <- colnames(soma_sumstats_adj)[!colnames(soma_sumstats_adj) %in% exclude_columns]
+
+# Add suffix "_soma_adj" to selected columns
+colnames(soma_sumstats_adj)[colnames(soma_sumstats_adj) %in% columns_to_modify] <- paste0(columns_to_modify, "_soma_adj")
+
+# Identify the columns to modify
+columns_to_modify <- colnames(olink_sumstats_adj)[!colnames(olink_sumstats_adj) %in% exclude_columns]
+
+# Add suffix "_olink_adj" to selected columns
+colnames(olink_sumstats_adj)[colnames(olink_sumstats_adj) %in% columns_to_modify] <- paste0(columns_to_modify, "_olink_adj")
+```
+
+
+```{r}
+### Assess which credible sets become more significant post adjustment
+soma_pav_cs_key<-all_cs%>%filter(!is.na(cs_id_soma))%>%
+  filter(Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE)%>%
+  distinct(cs_id_soma, Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene)
+
+soma_cs<-soma_cs%>%filter(Entrez.Gene.Name %in% soma_sumstats_adj$Entrez.Gene.Name)
+
+soma_cs<-left_join(soma_cs, soma_pav_cs_key, by=c("cs_id"="cs_id_soma"))
+
+soma_cs_joined<-left_join(soma_cs, soma_sumstats_adj, 
+                   by=c("Entrez.Gene.Name", "variant_id", "SeqId_Soma"="SeqId"))%>%
+  filter(!is.na(Adjusted_PAV))
+
+# Apply the function to the variant_id column
+soma_cs_joined$Adjusted_PAV <- sapply(soma_cs_joined$Adjusted_PAV, convert_variant_id)
+
+
+soma_less_significant<-soma_cs_joined%>%filter(lead==TRUE)%>%
+  filter(pval_nominal<5E-08 & pval_nominal_soma_adj>5E-08)%>%
+  select(Entrez.Gene.Name, SeqId_Soma, cs_id, variant_id, Adjusted_PAV, slope, slope_soma_adj, slope_se, slope_se_soma_adj, pval_nominal, pval_nominal_soma_adj, everything()) #21
+
+soma_increases_in_significance<-soma_cs_joined%>%filter(lead==TRUE)%>%
+  filter(pval_nominal_soma_adj<pval_nominal)%>%
+  select(Entrez.Gene.Name, SeqId_Soma, cs_id, variant_id, Adjusted_PAV, slope, slope_soma_adj, slope_se, slope_se_soma_adj, pval_nominal, pval_nominal_soma_adj, Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, everything()) #8
+
+
+soma_less_significant%>%distinct(variant_id, .keep_all = T)
+soma_increases_in_significance%>%distinct(variant_id, .keep_all = T)
+```
+```{r}
+olink_pav_cs_key<-all_cs%>%filter(!is.na(cs_id_olink))%>%
+  filter(Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene==TRUE)%>%
+  distinct(cs_id_olink, Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene)
+
+olink_cs<-olink_cs%>%filter(Entrez.Gene.Name %in% olink_sumstats_adj$Entrez.Gene.Name)
+
+olink_cs<-left_join(olink_cs, olink_pav_cs_key, by=c("cs_id"="cs_id_olink"))
+
+olink_cs_joined<-left_join(olink_cs, olink_sumstats_adj, 
+                   by=c("Entrez.Gene.Name", "variant_id", "OlinkID"))%>%
+  filter(!is.na(Adjusted_PAV))
+
+# Apply the function to the variant_id column
+olink_cs_joined$Adjusted_PAV <- sapply(olink_cs_joined$Adjusted_PAV, convert_variant_id)
+
+olink_less_significant<-olink_cs_joined%>%filter(lead==TRUE)%>%
+  filter(pval_nominal<5E-08 & pval_nominal_olink_adj>5E-08)%>%
+  select(Entrez.Gene.Name, OlinkID, cs_id, variant_id, Adjusted_PAV, slope, slope_olink_adj, pval_nominal, pval_nominal_olink_adj, everything()) #23
+
+olink_increases_in_significance<-olink_cs_joined%>%filter(lead==TRUE)%>%
+  filter(pval_nominal_olink_adj<pval_nominal)%>%
+  filter(pval_nominal / pval_nominal_olink_adj >= 2) %>% # Ensure a 2-fold or greater significance increase
+  select(Entrez.Gene.Name, OlinkID, cs_id, variant_id, Adjusted_PAV, slope, slope_olink_adj, pval_nominal, pval_nominal_olink_adj, slope_se, slope_se_olink_adj, Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, everything()) 
+
+olink_increases_in_significance_fc2<-olink_cs_joined%>%filter(lead==TRUE)%>%
+  filter(pval_nominal_olink_adj<pval_nominal)%>%
+  mutate(pval_fold_change = pval_nominal / pval_nominal_olink_adj) %>% # Calculate fold change
+  filter(pval_fold_change >= 2) %>% # Ensure a 2-fold or greater significance increase
+  select(Entrez.Gene.Name, OlinkID, cs_id, variant_id, Adjusted_PAV, slope, slope_olink_adj, pval_nominal, pval_nominal_olink_adj,pval_fold_change, Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, everything()) 
+
+
+olink_less_significant%>%distinct(variant_id, .keep_all = T) 
+```
+
+```{r}
+#### ASSESS SOMASCAN ADJ CREDIBLE SET OVERLAP WITH SOMA NON-ADJ CREDIBLE SETS #### 
+
+## 1 - Find variant/UniProt matches that overlap 
+
+# Create an empty indicator column in 'soma'
+soma_cs$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'soma'
+for (i in 1:nrow(soma_cs)) {
+  SeqId_Soma <- soma_cs$SeqId_Soma[i]
+  variant_id <- soma_cs$variant_id[i]
+  
+  # Subset 'soma_cs_adj' based on the current 'SeqId' and 'variant_id'
+  subset_soma_cs_adj <- soma_cs_adj[soma_cs_adj$SeqId == SeqId_Soma & soma_cs_adj$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_soma_cs_adj) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    soma_cs$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    soma_cs$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by SomaScan Credible Set to check whether, for each credible set, any variant overlaps olink credible sets
+soma_cs <- soma_cs %>%
+  group_by(cs_id) %>%
+  mutate(soma_credible_sets_overlap_adj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+soma_cs%>%filter(soma_credible_sets_overlap_adj=="FALSE")
+
+
+soma_cs_adj
+```
+
+```{r}
+# Create an empty indicator column in 'soma'
+soma_cs_adj$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'soma_cs_adj'
+for (i in 1:nrow(soma_cs_adj)) {
+  SeqId <- soma_cs_adj$SeqId_[i]
+  variant_id <- soma_cs_adj$variant_id[i]
+  
+  # Subset 'soma_cs' based on the current 'SeqId' and 'variant_id'
+  subset_soma_cs <- soma_cs[soma_cs$SeqId_Soma == SeqId & soma_cs$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_soma_cs) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    soma_cs_adj$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    soma_cs_adj$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by SomaScan Credible Set to check whether, for each credible set, any variant overlaps olink credible sets
+soma_cs_adj <- soma_cs_adj %>%
+  group_by(cs_id) %>%
+  mutate(soma_adj_credible_sets_overlap_nonadj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+
+new_soma_signals<-soma_cs_adj %>% filter(soma_adj_credible_sets_overlap_nonadj == "FALSE")%>%
+  filter(credible_set_is_significant==TRUE)%>%
+  filter(pval_nominal==min_pvalue_in_credible_set)%>%
+  distinct(cs_id, .keep_all = T)%>%
+  select(cs_id:variant_id, slope, slope_se, pval_nominal, everything())
+```
+
+```{r}
+# Create an empty indicator column in 'olink'
+olink_cs_adj$indicator <- NA
+
+# Loop through each unique combination of 'SeqId' and 'variant_id' in 'olink_cs_adj'
+for (i in 1:nrow(olink_cs_adj)) {
+  OlinkID <- olink_cs_adj$OlinkID[i]
+  variant_id <- olink_cs_adj$variant_id[i]
+  
+  # Subset 'olink_cs' based on the current 'OlinkID' and 'variant_id'
+  subset_olink_cs <- olink_cs[olink_cs$OlinkID == OlinkID & olink_cs$variant_id == variant_id, ]
+  
+  # Check if there are any matching rows in the subset
+  if (nrow(subset_olink_cs) > 0) {
+    # If matching rows exist, set the indicator column to 1
+    olink_cs_adj$indicator[i] <- 1
+  } else {
+    # If no matching rows, set the indicator column to 0
+    olink_cs_adj$indicator[i] <- 0
+  }
+}
+
+# Use dplyr to group by olinkScan Credible Set to check whether, for each credible set, any variant overlaps olink credible sets
+olink_cs_adj <- olink_cs_adj %>%
+  group_by(cs_id) %>%
+  mutate(olink_adj_credible_sets_overlap_nonadj = ifelse(any(indicator == 1), "TRUE", "FALSE")) %>%
+  ungroup()
+
+
+new_olink_signals<-olink_cs_adj %>% filter(olink_adj_credible_sets_overlap_nonadj == "FALSE")%>%
+  filter(credible_set_is_significant==TRUE)%>%
+  filter(pval_nominal==min_pvalue_in_credible_set)%>%
+  distinct(cs_id, .keep_all = T)%>%
+  select(cs_id:variant_id, slope, slope_se, pval_nominal, everything())
+```
+
+
+
+
+```{r}
+soma_sumstats_adj$Adjusted_PAV <- sapply(soma_sumstats_adj$Adjusted_PAV, convert_variant_id)
+olink_sumstats_adj$Adjusted_PAV <- sapply(olink_sumstats_adj$Adjusted_PAV, convert_variant_id)
+
+soma_sumstats_adj_slim<-soma_sumstats_adj%>%
+  select(variant_id, Adjusted_PAV, SeqId, 
+         slope_soma_adj, slope_se_soma_adj, pval_nominal_soma_adj)%>%
+  rename(Adjusted_PAV_soma=Adjusted_PAV)
+
+olink_sumstats_adj_slim<-olink_sumstats_adj%>%
+  select(variant_id, Adjusted_PAV, OlinkID, 
+         slope_olink_adj, slope_se_olink_adj, pval_nominal_olink_adj)%>%
+  rename(Adjusted_PAV_olink=Adjusted_PAV)
+
+results_df<-inner_join(results, soma_sumstats_adj_slim, by=c("variant_id", "SeqId_Soma"="SeqId"))
+results_df<-inner_join(results_df, olink_sumstats_adj_slim, by=c("variant_id", "OlinkID"))
+
+results_df<-results_df%>%
+  mutate(Post_Adjustment_Significance_Soma=ifelse(pval_nominal_soma_adj<5e-08, TRUE, FALSE))%>%
+  mutate(Post_Adjustment_Significance_Olink=ifelse(pval_nominal_olink_adj<5e-08, TRUE, FALSE))%>%
+  select(variant_id, cs_id_soma, cs_id_olink, Entrez.Gene.Name, UniProt, 
+                 slope_soma:pval_nominal_olink, 
+                 Adjusted_PAV_soma, Adjusted_PAV_olink,
+                 slope_soma_adj:pval_nominal_olink_adj, 
+         Post_Adjustment_Significance_Soma, Post_Adjustment_Significance_Olink, 
+         everything())%>%
+  distinct(variant_id, .keep_all = T)
+# Apply the function to the variant_id column
+```
+
+```{r}
+#write.table(results_df, 
+#              file = paste0('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/summary_tables/mesa_platform_discordant_PAVs_with_pQTL_and_epi_PAV_#adj_results.txt'), 
+#              row.names = F, 
+#              col.names = T, 
+#              quote = F, 
+#              sep = '\t')
+```
+
+
+
+```{r}
+soma_increases_in_significance<-soma_increases_in_significance%>%distinct(cs_id, .keep_all = T)
+
+soma_less_significant<-soma_less_significant%>%distinct(cs_id, .keep_all = T)
+
+olink_increases_in_significance<-olink_increases_in_significance%>%distinct(cs_id, .keep_all = T)
+
+olink_less_significant<-olink_less_significant%>%distinct(cs_id, .keep_all = T)
+```
+
+
+
+```{r}
+soma_increases_in_significance<-soma_increases_in_significance%>%select("Entrez.Gene.Name", "UniProt", "SeqId_Soma", 
+                                                      "cs_id", "variant_id", "Adjusted_PAV", 
+                                                      "Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+                                                      "slope", "slope_soma_adj", "slope_se",
+                                                      "slope_se_soma_adj", 
+                                                      "pval_nominal", "pval_nominal_soma_adj")
+
+olink_increases_in_significance<-olink_increases_in_significance%>%select("Entrez.Gene.Name","UniProt", "OlinkID",
+                                                        "cs_id", "variant_id", "Adjusted_PAV", 
+                                                        "Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+                                                        "slope", "slope_olink_adj", "pval_nominal",
+                                                        "pval_nominal_olink_adj", "slope_se", "slope_se_olink_adj")
+
+
+
+soma_less_significant<-soma_less_significant%>%select("Entrez.Gene.Name", "UniProt", "SeqId_Soma", 
+                                                      "cs_id", "variant_id", "Adjusted_PAV", 
+                                                      "Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+                                                      "slope", "slope_soma_adj", "slope_se",
+                                                      "slope_se_soma_adj", 
+                                                      "pval_nominal", "pval_nominal_soma_adj")
+
+olink_less_significant<-olink_less_significant%>%select("Entrez.Gene.Name", "UniProt", "OlinkID", 
+                                                        "cs_id", "variant_id", "Adjusted_PAV", 
+                                                        "Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene",
+                                                        "slope", "slope_olink_adj", "pval_nominal",
+                                                        "pval_nominal_olink_adj", "slope_se", "slope_se_olink_adj")
+
+
+
+new_soma_signals<-new_soma_signals%>%select("Entrez.Gene.Name", "SeqId_Soma", "cs_id", "variant_id", "Adjusted_PAV", "slope",  "slope_se",  "pval_nominal", "UniProt")%>%
+  rename("slope_soma_adj"="slope", 
+         "slope_se_soma_adj"="slope_se",
+         "pval_nominal_soma_adj"="pval_nominal")
+
+new_olink_signals<-new_olink_signals%>%select("Entrez.Gene.Name", "OlinkID", "cs_id", "variant_id", "Adjusted_PAV", "slope",  "slope_se",  "pval_nominal", "UniProt")%>%
+  rename("slope_olink_adj"="slope", 
+         "slope_se_olink_adj"="slope_se",
+         "pval_nominal_olink_adj"="pval_nominal")
+```
+
+
+```{r}
+new_soma_signals
+new_olink_signals
+```
+```{r}
+soma_increases_in_significance
+olink_increases_in_significance
+```
+
+
+
+
+```{r}
+output_dir = "/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/summary_tables"
+
+write.table(soma_increases_in_significance, 
+              file = paste0(output_dir, '/mesa_soma7k_pQTL_that_increase_in_significance_post_adj_for_platform_discordant_PAV.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink_increases_in_significance, 
+              file = paste0(output_dir, '/mesa_olink3k_pQTL_that_increase_in_significance_post_adj_for_platform_discordant_PAV.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(soma_less_significant, 
+              file = paste0(output_dir, '/mesa_soma7k_pQTL_that_decrease_in_significance_post_adj_for_platform_discordant_PAV.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink_less_significant, 
+              file = paste0(output_dir, '/mesa_olink3k_pQTL_that_decrease_in_significance_post_adj_for_platform_discordant_PAV.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(new_soma_signals, 
+              file = paste0(output_dir, '/mesa_soma7k_new_pQTL_significant_post_adj_for_platform_discordant_PAV.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(new_olink_signals, 
+              file = paste0(output_dir, '/mesa_olink3k_new_pQTL_significant_post_adj_for_platform_discordant_PAV.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+
+
+```{r}
+soma_key<-soma_sumstats_adj%>%distinct(SeqId, Adjusted_PAV)
+
+soma_cs<-left_join(soma_cs, soma_key, by=c("SeqId_Soma"="SeqId"))%>%
+  group_by(SeqId_Soma)%>%
+  fill(Adjusted_PAV)%>%
+         ungroup()
+
+soma_for_lz<-soma_cs%>%filter(variant_id %in% soma_increases_in_significance$variant_id | 
+                   variant_id %in% new_soma_signals$variant_id | 
+                   variant_id %in% olink_increases_in_significance$variant_id | 
+                   variant_id %in% new_olink_signals$variant_id)%>%
+  arrange(Entrez.Gene.Name)%>%
+  rename(lead_snp=Adjusted_PAV,
+         snp2=variant_id, 
+         phenotype=SeqId_Soma, 
+         gene=Entrez.Gene.Name)%>%
+  mutate(
+    lead_snp = gsub("chr", "", lead_snp) %>% gsub(":", "_", .),
+    snp2 = gsub("chr", "", snp2) %>% gsub(":", "_", .)
+  )%>%
+  select(lead_snp, snp2, phenotype, gene)
+
+olink_key<-olink_sumstats_adj%>%distinct(OlinkID, Adjusted_PAV)
+
+olink_cs<-left_join(olink_cs, olink_key, by=c("OlinkID"="OlinkID"))%>%
+  group_by(OlinkID)%>%
+  fill(Adjusted_PAV)%>%
+         ungroup()
+
+olink_for_lz<-olink_cs%>%filter(variant_id %in% soma_increases_in_significance$variant_id | 
+                   variant_id %in% new_soma_signals$variant_id | 
+                   variant_id %in% olink_increases_in_significance$variant_id | 
+                   variant_id %in% new_olink_signals$variant_id)%>%
+  arrange(Entrez.Gene.Name)%>%
+  rename(lead_snp=Adjusted_PAV,
+         snp2=variant_id, 
+         phenotype=OlinkID, 
+         gene=Entrez.Gene.Name)%>%
+  mutate(
+    lead_snp = gsub("chr", "", lead_snp) %>% gsub(":", "_", .),
+    snp2 = gsub("chr", "", snp2) %>% gsub(":", "_", .)
+  )%>%
+  select(lead_snp, snp2, phenotype, gene)
+```
+```{r}
+new_soma_signals<-new_soma_signals%>%select(Adjusted_PAV, variant_id, SeqId_Soma, Entrez.Gene.Name)%>%
+  rename(lead_snp=Adjusted_PAV,
+         snp2=variant_id, 
+         phenotype=SeqId_Soma, 
+         gene=Entrez.Gene.Name)%>%
+  mutate(
+    lead_snp = gsub("chr", "", lead_snp) %>% gsub(":", "_", .),
+    snp2 = gsub("chr", "", snp2) %>% gsub(":", "_", .)
+  )%>%
+  select(lead_snp, snp2, phenotype, gene)
+
+soma_for_lz<-rbind(soma_for_lz, new_soma_signals)
+
+new_olink_signals<-new_olink_signals%>%select(Adjusted_PAV, variant_id, OlinkID, Entrez.Gene.Name)%>%
+  rename(lead_snp=Adjusted_PAV,
+         snp2=variant_id, 
+         phenotype=OlinkID, 
+         gene=Entrez.Gene.Name)%>%
+  mutate(
+    lead_snp = gsub("chr", "", lead_snp) %>% gsub(":", "_", .),
+    snp2 = gsub("chr", "", snp2) %>% gsub(":", "_", .)
+  )%>%
+  select(lead_snp, snp2, phenotype, gene)
+
+
+olink_for_lz<-rbind(olink_for_lz, new_olink_signals)
+```
+
+
+```{r}
+prots<-prots%>%select(Entrez.Gene.Name, SeqId_Soma, OlinkID)%>%
+  filter(!is.na(SeqId_Soma) & !is.na(OlinkID))
+
+for_lz<-full_join(soma_for_lz, olink_for_lz)%>%
+  left_join(prots, by = c("gene"="Entrez.Gene.Name"))%>%
+  filter(!is.na(lead_snp))
+
+soma_for_lz<-for_lz%>%distinct(lead_snp, snp2, SeqId_Soma, gene)%>%
+  filter(!is.na(lead_snp))%>%
+  rename("phenotype"="SeqId_Soma")
+
+olink_for_lz<-for_lz%>%distinct(lead_snp, snp2, OlinkID, gene)%>%
+  filter(!is.na(lead_snp))%>%
+  rename("phenotype"="OlinkID")
+
+soma_for_lz
+olink_for_lz
+```
+
+
+
+
+
+
+
+```{r}
+output_dir<-'/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV_as_covariate/summary_tables'
+
+write.table(soma_for_lz, 
+              file = paste0(output_dir,'/mesa_soma7k_non_PAV_signals_for_locus_zooms.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink_for_lz, 
+              file = paste0(output_dir,'/mesa_olink3k_non_PAV_signals_for_locus_zooms.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+
+

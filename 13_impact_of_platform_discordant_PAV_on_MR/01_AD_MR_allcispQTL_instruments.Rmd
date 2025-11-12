@@ -1,0 +1,597 @@
+---
+title: "play_with_AD_and_Pilra"
+output: html_document
+date: "2025-07-09"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir<-"/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr"
+prefix<-"soma_olink_AD_MR"
+label<-"all_cispQTL_instruments"
+
+
+dat_cis<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+ss_trans<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_TRANS_pqtl_1e-11_ALL_PROBES_per_uniprot_annotated_per_snp_FOR_PAPER.txt')
+
+ol_trans<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/all_probes/mesa_olink3k_TRANS_pqtl_1e-11_ALL_PROBES_per_uniprot_annotated_per_snp_FOR_PAPER.txt')
+
+## Read in Bellinguez GWAS sumstats
+#out<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/published_data/mr/bellinguez_et_al_AD_dementia_2022/ST5_bellinguez_et_al_loci.txt')
+#out<-out%>%dplyr::select(SNP:Pj)
+
+out<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/published_data/mr/bellinguez_et_al_AD_dementia_2022/GCST90027158_buildGRCh38.tsv.gz')
+```
+
+
+```{r}
+## Get SS cis-pQTL credible sets
+ss_cis<-dat_cis%>%filter(lead_soma==TRUE | FALSE)
+
+
+## Get Olink cis-pQTL credible sets
+ol_cis<-dat_cis%>%filter(lead_olink==TRUE | FALSE)
+
+n_distinct(ss_cis$SeqId_Soma)
+n_distinct(ol_cis$OlinkID)
+```
+```{r}
+## Format variant IDs
+# cis-pQTL
+ss_cis<-ss_cis%>%
+  mutate(variant_id1=variant_id)%>%
+  tidyr::separate(col=variant_id1, 
+           into=c("chr", "pos", "A1", "A2"), sep=":")%>%
+  mutate(chr = sub("^chr", "", chr))
+
+ol_cis<-ol_cis%>%
+  mutate(variant_id1=variant_id)%>%
+  tidyr::separate(col=variant_id1, 
+           into=c("chr", "pos", "A1", "A2"), sep=":")%>%
+  mutate(chr = sub("^chr", "", chr))
+```
+
+
+```{r}
+# FILTER pQTL SUMMARY STATISTICS TO VARIANTS PRESENT IN OUTCOME GWAS ###
+# cis-pQTL
+
+# Filter cis variants based on genomic coordinates to SNPs in GWAS outcome data
+ss_cis<-ss_cis%>%
+  filter(chr %in% out$`chromosome` & pos %in% out$`base_pair_location`)
+
+ol_cis<-ol_cis%>%
+  filter(chr %in% out$`chromosome` & pos %in% out$`base_pair_location`)
+```
+
+
+```{r}
+### CHOOSE VARIANTS TO USE AS SNP INSTRUMENTS ###
+# When credible set lead variant not present in outcome GWAS, determine the next most significant variant that can be found in the outcome GWAS and use this as the instrument
+
+ss_cis<-ss_cis%>%
+  dplyr::rename(cs_id=cs_id_soma)%>%
+  dplyr::rename(PVAL=pval_nominal_soma)%>%
+  dplyr::rename(B=slope_soma)%>%
+  dplyr::rename(B_SE=slope_se_soma)
+
+ol_cis<-ol_cis%>%
+  dplyr::rename(cs_id=cs_id_olink)%>%
+  dplyr::rename(PVAL=pval_nominal_olink)%>%
+  dplyr::rename(B=slope_olink)%>%
+  dplyr::rename(B_SE=slope_se_olink)
+
+cis_instruments_ss <- ss_cis %>%
+  group_by(cs_id) %>%
+  filter(PVAL == min(PVAL, na.rm = TRUE)) %>%  # Keep only variants with the lowest PVAL per group
+  arrange(PVAL)%>%
+  distinct(SeqId_Soma, .keep_all = T)%>%
+  ungroup() 
+
+cis_instruments_ol <- ol_cis %>%
+  group_by(cs_id) %>%
+  filter(PVAL == min(PVAL, na.rm = TRUE)) %>%  # Keep only variants with the lowest PVAL per group
+  arrange(PVAL)%>%
+  distinct(OlinkID, .keep_all = T)%>%
+  ungroup() 
+
+cis_instruments_ss<-cis_instruments_ss%>%
+  dplyr::select(cs_id, SeqId_Soma, Entrez.Gene.Name, UniProt, variant_id, chr, pos, B, B_SE, PVAL, A1, A2, af, 
+                                                credible_sets_overlap, concordant, Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene)
+
+cis_instruments_ol<-cis_instruments_ol%>%
+  dplyr::select(cs_id, OlinkID, Entrez.Gene.Name, UniProt, variant_id, chr, pos, B, B_SE, PVAL, A1, A2, af,
+                                                credible_sets_overlap, concordant, Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene)
+```
+
+```{r}
+cis_instruments_ss$chr<-as.numeric(cis_instruments_ss$chr)
+cis_instruments_ol$chr<-as.numeric(cis_instruments_ol$chr)
+
+cis_instruments_ss$pos<-as.numeric(cis_instruments_ss$pos)
+cis_instruments_ol$pos<-as.numeric(cis_instruments_ol$pos)
+
+
+cis_MR_input_ss<-left_join(cis_instruments_ss, out,
+          by=c("chr"="chromosome","pos"="base_pair_location"), relationship = "many-to-many")%>%
+  mutate(beta=ifelse(!A2==effect_allele, -1*beta, beta))%>%
+  dplyr::select(SeqId_Soma, Entrez.Gene.Name, UniProt, A1, A2, chr, pos, variant_id.x, cs_id, 
+         B, B_SE, PVAL, af, beta, standard_error, p_value, effect_allele_frequency, Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, concordant)%>%
+  dplyr::rename("ID_hg38"="variant_id.x",
+         "B_EXP"="B", 
+         "SE_EXP"="B_SE", 
+         "PVAL_EXP"="PVAL", 
+         "AF_EXP"="af",
+         "B_OUT"="beta", 
+         "SE_OUT"="standard_error", 
+         "PVAL_OUT"="p_value", 
+         "AF_OUT"="effect_allele_frequency")%>%
+  mutate(exposure=paste0(Entrez.Gene.Name, "_", SeqId_Soma))%>%
+  mutate(outcome="AD_Bellinguez")
+
+cis_MR_input_ss<-cis_MR_input_ss%>%
+  dplyr::select(exposure, SeqId_Soma, Entrez.Gene.Name, UniProt, 
+                          cs_id, chr, pos, A1, A2, 
+                          B_EXP, SE_EXP, PVAL_EXP, AF_EXP, 
+                          outcome,
+                          B_OUT, SE_OUT, PVAL_OUT, AF_OUT, Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, 
+                concordant)%>%
+  dplyr::rename(SeqId=SeqId_Soma)%>%
+  dplyr::rename(Signal_ID=cs_id)%>%
+  dplyr::rename(chrom=chr)%>%
+  dplyr::rename(PAV_Signal=Soma_CS_contains_VEP_PAV_for_Protein_Encoding_Gene)%>%
+  mutate(Platform_Discordant_Signal=ifelse(concordant==FALSE, TRUE, FALSE))%>%
+  mutate(Platform_Discordant_PAV=ifelse(PAV_Signal==TRUE & 
+                                          concordant==FALSE, TRUE, FALSE))%>%
+  mutate(Platform_Specific_PAV=ifelse((PAV_Signal==TRUE & 
+                                          concordant=="SOMA_ONLY") | 
+                                        (PAV_Signal==TRUE & 
+                                          concordant=="OLINK_ONLY"), TRUE, FALSE))
+
+cis_MR_input_ol<-left_join(cis_instruments_ol, out,
+          by=c("chr"="chromosome","pos"="base_pair_location"), relationship = "many-to-many")%>%
+  mutate(beta=ifelse(!A2==effect_allele, -1*beta, beta))%>%
+  dplyr::select(OlinkID, Entrez.Gene.Name, UniProt, A1, A2, chr, pos, variant_id.x, cs_id, 
+         B, B_SE, PVAL, af, beta, standard_error, p_value, effect_allele_frequency, Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, 
+         concordant)%>%
+  dplyr::rename("ID_hg38"="variant_id.x",
+         "B_EXP"="B", 
+         "SE_EXP"="B_SE", 
+         "PVAL_EXP"="PVAL", 
+         "AF_EXP"="af",
+         "B_OUT"="beta", 
+         "SE_OUT"="standard_error", 
+         "PVAL_OUT"="p_value", 
+         "AF_OUT"="effect_allele_frequency")%>%
+  mutate(exposure=paste0(Entrez.Gene.Name, "_", OlinkID))%>%
+  mutate(outcome="AD_Bellinguez")
+
+cis_MR_input_ol<-cis_MR_input_ol%>%
+  dplyr::select(exposure, OlinkID, Entrez.Gene.Name, UniProt, 
+                          cs_id, chr, pos, A1, A2, 
+                          B_EXP, SE_EXP, PVAL_EXP, AF_EXP, 
+                          outcome,
+                          B_OUT, SE_OUT, PVAL_OUT, AF_OUT, Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene, 
+                concordant)%>%
+  dplyr::rename(Signal_ID=cs_id)%>%
+  dplyr::rename(chrom=chr)%>%
+  dplyr::rename(PAV_Signal=Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene)%>%
+  mutate(Platform_Discordant_Signal=ifelse(concordant==FALSE, TRUE, FALSE))%>%
+  mutate(Platform_Discordant_PAV=ifelse(PAV_Signal==TRUE & 
+                                          concordant==FALSE, TRUE, FALSE))%>%
+  mutate(Platform_Specific_PAV=ifelse((PAV_Signal==TRUE & 
+                                          concordant=="SOMA_ONLY") | 
+                                        (PAV_Signal==TRUE & 
+                                          concordant=="OLINK_ONLY"), TRUE, FALSE))
+```
+
+
+
+```{r}
+library(MendelianRandomization)
+library(tidyverse)
+library(janitor)
+library(data.table)
+library(MRPRESSO)
+library(optparse)
+```
+
+```{r}
+### RUN CIS-pQTL MR IVW 
+#The mr_ivw function implements the inverse-variance method. 
+## With a single genetic variant, this is simply the ratio method.
+
+# Function to run IVW MR for each exposure-outcome pair
+run_ivw <- function(data) {
+  if (nrow(data) == 0) {
+    message("Skipping: empty data frame")
+    return(NULL)
+  }
+
+  exposure_val <- unique(data$exposure)
+  outcome_val <- unique(data$outcome)
+
+  if (length(exposure_val) != 1 || length(outcome_val) != 1) {
+    message("Skipping group with multiple exposures or outcomes")
+    return(NULL)
+  }
+
+  # Compute PAV stats
+  any_pav <- any(data$PAV_Signal == TRUE, na.rm = TRUE)
+  any_discordant_pav <- any(data$Platform_Discordant_PAV == TRUE, na.rm = TRUE)
+  any_platform_specific_pav <- any(data$Platform_Specific_PAV == TRUE, na.rm = TRUE)
+  n_pav_true <- sum(data$PAV_Signal == TRUE, na.rm = TRUE)
+
+  # Run MR
+  mr_input_obj <- mr_input(
+    bx = data$B_EXP,
+    bxse = data$SE_EXP, 
+    by = data$B_OUT,
+    byse = data$SE_OUT, 
+    exposure = exposure_val, 
+    outcome = outcome_val
+  )
+
+  ivw <- mr_ivw(mr_input_obj)
+
+  data.frame(
+    Exposure = exposure_val,
+    Outcome = outcome_val,
+    Method = "IVW",
+    Estimate = ivw@Estimate,
+    StdError = ivw@StdError,
+    P_value = ivw@Pvalue,
+    CI_lower = ivw@CILower,
+    CI_upper = ivw@CIUpper, 
+    N_SNPs = ivw@SNPs, 
+    Fstat = ivw@Fstat,
+    Any_PAV_Signal = any_pav,
+    Any_Platform_Discordant_PAV_Signal = any_discordant_pav,
+    N_PAV_Signal_TRUE = n_pav_true, 
+    Any_Platform_Specific_PAV = any_platform_specific_pav
+  )
+}
+
+```
+
+
+```{r}
+# Apply the function to each exposure-outcome pair
+ivw_results_ss_cis <- cis_MR_input_ss %>%
+  group_by(exposure, outcome) %>%
+  group_split() %>%
+  lapply(run_ivw) %>%
+  bind_rows()
+
+```
+
+
+```{r}
+# Apply the function to each exposure-outcome pair
+ivw_results_ol_cis <- cis_MR_input_ol %>%
+  group_by(exposure, outcome) %>%
+  group_split() %>%
+  lapply(run_ivw) %>%
+  bind_rows()
+```
+```{r}
+ivw_results_ss_cis<-ivw_results_ss_cis%>%
+  separate(Exposure, into = c("Gene", "Probe"), sep = "_")
+
+ivw_results_ol_cis<-ivw_results_ol_cis%>%
+  separate(Exposure, into = c("Gene", "Probe"), sep = "_")
+
+
+sig_ol<-print(ivw_results_ol_cis)%>%filter(P_value<0.05)
+sig_ss<-print(ivw_results_ss_cis)%>%filter(P_value<0.05)
+
+mr_cis<-full_join(sig_ss, sig_ol, by="Gene", suffix = c("_Soma", "_Olink"))
+
+mr_cis_discordant<-mr_cis%>%filter((Estimate_Soma>0 & Estimate_Olink<0) | 
+                  (Estimate_Soma<0 & Estimate_Olink>0))
+```
+```{r}
+### PLOT ALL SIGNIFCANT RESULTS FROM EACH PLATFORRM COLORED BY PAV SPECIFICITY
+library(ggplot2)
+library(ggrepel)
+library(dplyr)
+
+mr_cis <- mr_cis %>%
+  filter(!is.na(Estimate_Soma) & !is.na(Estimate_Olink))
+
+# Create color and shape columns
+mr_cis <- mr_cis %>%
+  mutate(
+    PAV_category = case_when(
+      Any_PAV_Signal_Soma & Any_PAV_Signal_Olink ~ "Both",
+      Any_PAV_Signal_Soma & !Any_PAV_Signal_Olink ~ "Soma only",
+      !Any_PAV_Signal_Soma & Any_PAV_Signal_Olink ~ "Olink only",
+      TRUE ~ "Neither"
+    ),
+    Shape_Discordant_PAV = ifelse(
+      Any_Platform_Discordant_PAV_Signal_Soma | Any_Platform_Discordant_PAV_Signal_Olink,
+      "Discordant", "Not Discordant"
+    )
+  )
+
+# Pick top 10 strongest + discordant genes
+top_genes <- mr_cis %>%
+  mutate(strength = pmax(abs(Estimate_Soma), abs(Estimate_Olink))) %>%
+  slice_max(order_by = strength, n = 10) %>%
+  dplyr::select(-strength)
+
+discordant_genes <- mr_cis %>%
+  filter((Estimate_Soma > 0 & Estimate_Olink < 0) |
+         (Estimate_Soma < 0 & Estimate_Olink > 0))
+
+genes_to_highlight <- mr_cis %>%
+  filter(Gene == "PILRA" | Gene == "HDGF" | Gene == "SWAP70")
+  
+top_genes <- bind_rows(top_genes, discordant_genes, genes_to_highlight) %>%
+  distinct(Gene, .keep_all = TRUE)
+
+# Color and shape values
+pav_colors <- c("Soma only" = "red", "Olink only" = "blue", "Both" = "purple", "Neither" = "gray50")
+shape_values <- c("Not Discordant" = 16, "Discordant" = 17)
+
+# Plot
+ggplot(mr_cis, aes(x = Estimate_Soma, y = Estimate_Olink)) +
+  geom_point(aes(color = PAV_category, shape = Shape_Discordant_PAV), size = 2) +
+  scale_color_manual(values = pav_colors) +
+  scale_shape_manual(values = shape_values) +
+  geom_text_repel(
+    data = top_genes,
+    aes(label = Gene),
+    size = 3,
+    max.overlaps = 50
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray30") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray30") +
+  scale_x_continuous(limits = c(-0.4, 0.4)) +
+  scale_y_continuous(limits = c(-0.4, 0.4)) +
+  coord_fixed() +
+  labs(
+    x = "Soma Estimate",
+    y = "Olink Estimate",
+    title = "Comparison of Significant MR Estimates\n(Soma vs. Olink)",
+    color = "PAV Signal",
+    shape = "PAV Concordance"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+mr_cis
+```
+```{r}
+### PLOT ALL RESULTS (whether significant or not) COLORED BY PAV SPECIFICITY
+
+mr_cis_all<-full_join(ivw_results_ss_cis, ivw_results_ol_cis, by="Gene", suffix = c("_Soma", "_Olink"))
+
+# Color and shape values
+pav_colors <- c("Soma only" = "red", "Olink only" = "blue", "Both" = "purple", "Neither" = "gray50")
+
+
+mr_cis_all <- mr_cis_all %>%
+  mutate(
+    PAV_category = case_when(
+      Any_PAV_Signal_Soma & Any_PAV_Signal_Olink ~ "Both",
+      Any_PAV_Signal_Soma & !Any_PAV_Signal_Olink ~ "Soma only",
+      !Any_PAV_Signal_Soma & Any_PAV_Signal_Olink ~ "Olink only",
+      TRUE ~ "Neither"
+    ),
+    Significance_Origin = case_when(
+      P_value_Soma < 0.05 & P_value_Olink < 0.05 ~ "Both",
+      P_value_Soma < 0.05 & (is.na(P_value_Olink) | P_value_Olink >= 0.05) ~ "Soma only",
+      P_value_Olink < 0.05 & (is.na(P_value_Soma) | P_value_Soma >= 0.05) ~ "Olink only",
+      TRUE ~ "Not Significant"
+    )
+  )
+
+shape_values <- c(
+  "Both" = 15,            # square
+  "Soma only" = 17,       # triangle
+  "Olink only" = 18,      # diamond
+  "Not Significant" = 16  # circle
+)
+
+# Plot
+ggplot(mr_cis_all, aes(x = Estimate_Soma, y = Estimate_Olink)) +
+  geom_point(aes(color = PAV_category, shape = Significance_Origin), size = 2) +
+  scale_color_manual(values = pav_colors) +
+  scale_shape_manual(values = shape_values) +
+  geom_text_repel(
+    data = top_genes,
+    aes(label = Gene),
+    size = 3,
+    max.overlaps = 50
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray30") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray30") +
+  scale_x_continuous(limits = c(-0.4, 0.4)) +
+  scale_y_continuous(limits = c(-0.4, 0.4)) +
+  coord_fixed() +
+  labs(
+    x = "Soma Estimate",
+    y = "Olink Estimate",
+    title = "Comparison of MR Estimates\n(Soma vs. Olink)",
+    color = "PAV Signal",
+    shape = "Significance Source"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+```{r}
+### PLOT ALL RESULTS (whether significant or not) COLORED BY SIGNFICANCE
+
+top_genes <- mr_cis_all %>%
+  mutate(strength = pmax(abs(Estimate_Soma), abs(Estimate_Olink))) %>%
+  slice_max(order_by = strength, n = 12) %>%
+  dplyr::select(-strength)
+
+discordant_genes <- mr_cis_all %>%
+  filter((Estimate_Soma > 0 & Estimate_Olink < 0) |
+         (Estimate_Soma < 0 & Estimate_Olink > 0))
+
+genes_to_highlight <- mr_cis_all %>%
+  filter(Gene == "PILRA" | Gene == "HDGF" | Gene == "SWAP70")
+  
+top_genes <- bind_rows(top_genes, discordant_genes, genes_to_highlight) %>%
+  distinct(Gene, .keep_all = TRUE)
+
+ggplot(mr_cis_all, aes(x = Estimate_Soma, y = Estimate_Olink)) +
+  geom_point(aes(color = Significance_Origin, shape = PAV_category), size = 2) +
+  scale_color_manual(values = c(
+    "Both" = "purple",
+    "Soma only" = "red",
+    "Olink only" = "blue",
+    "Not Significant" = "gray50"
+  )) +
+  scale_shape_manual(values = c(
+    "Both" = 15,        # square
+    "Soma only" = 17,   # triangle
+    "Olink only" = 18,  # diamond
+    "Neither" = 16      # circle
+  )) +
+  geom_text_repel(
+    data = top_genes,
+    aes(label = Gene),
+    size = 3,
+    max.overlaps = 50
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray30") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray30") +
+  scale_x_continuous(limits = c(-0.4, 0.4)) +
+  scale_y_continuous(limits = c(-0.4, 0.4)) +
+  coord_fixed() +
+  labs(
+    x = "Soma Estimate",
+    y = "Olink Estimate",
+    title = "Comparison of MR Estimates\n(Soma vs. Olink)",
+    color = "Significance",
+    shape = "PAV Signal"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.border = element_blank(),
+    axis.line = element_line(color = "black"),
+    axis.ticks = element_line(color = "black")
+  )
+
+```
+
+```{r}
+### PLOT ALL RESULTS SIGNIFICANT ON AT LEAST ONE PLATFORM COLORED BY SIGNFICANCE
+mr_cis_all_sig<-mr_cis_all%>%filter(P_value_Soma<0.05 | P_value_Olink<0.05)
+
+top_genes <- mr_cis_all_sig %>%
+  mutate(strength = pmax(abs(Estimate_Soma), abs(Estimate_Olink))) %>%
+  slice_max(order_by = strength, n = 10) %>%
+  dplyr::select(-strength)
+
+top_genes_2 <- mr_cis_all_sig %>%
+  slice_max(order_by = abs(Estimate_Olink), n = 10) 
+
+top_genes_3 <- mr_cis_all_sig %>%
+  slice_max(order_by = abs(Estimate_Soma), n = 10) 
+
+top_genes_4 <- mr_cis_all_sig %>%
+  filter(Any_PAV_Signal_Soma==TRUE)%>%
+  slice_max(order_by = abs(Estimate_Soma), n = 5) 
+
+top_genes_5 <- mr_cis_all_sig %>%
+  filter(Any_PAV_Signal_Olink==TRUE)%>%
+  slice_max(order_by = abs(Estimate_Olink), n = 5) 
+
+
+discordant_genes <- mr_cis_all_sig %>%
+  filter((Estimate_Soma > 0 & Estimate_Olink < 0) |
+         (Estimate_Soma < 0 & Estimate_Olink > 0))
+
+genes_to_highlight <- mr_cis_all_sig %>%
+  filter(Gene == "PILRA" | Gene == "HDGF" | Gene == "SWAP70")
+  
+top_genes <- bind_rows(top_genes, discordant_genes, genes_to_highlight, top_genes_3, top_genes_2, 
+                       top_genes_5, top_genes_4) %>%
+  distinct(Gene, .keep_all = TRUE)
+
+# Calculate correlation
+cor_val <- cor(mr_cis_all_sig$Estimate_Soma, mr_cis_all_sig$Estimate_Olink, use = "complete.obs")
+cor_label <- paste0("r = ", round(cor_val, 2))
+
+outdir <- "/proj/raffieldlab/users/jnichol/proteomics/manuscript1_revisions/mr/ad_mr/images_for_manuscript"
+outfile <- file.path(outdir, "mr_cis_all_instruments_sig_scatter.pdf")
+
+pdf(outfile, width = 6, height = 6)   # open PDF device
+ggplot(mr_cis_all_sig, aes(x = Estimate_Soma, y = Estimate_Olink)) +
+  geom_point(aes(color = Significance_Origin, shape = PAV_category), size = 2) +
+  scale_color_manual(values = c(
+    "Both" = "purple",
+    "Soma only" = "red",
+    "Olink only" = "blue",
+    "Not Significant" = "gray50"
+  )) +
+  scale_shape_manual(values = c(
+    "Both" = 15,        # square
+    "Soma only" = 17,   # triangle
+    "Olink only" = 18,  # diamond
+    "Neither" = 16      # circle
+  )) +
+  geom_text_repel(
+    data = top_genes,
+    aes(label = Gene),
+    size = 3,
+    max.overlaps = 50
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray30") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray30") +
+  scale_x_continuous(limits = c(-0.4, 0.4)) +
+  scale_y_continuous(limits = c(-0.4, 0.4)) +
+  coord_fixed() +
+  labs(
+    x = "Soma Estimate",
+    y = "Olink Estimate",
+   # title = "Comparison of MR Estimates\n(Soma vs. Olink)",
+    color = "Significance",
+    shape = "PAV Signal"
+  ) +
+  annotate("text", x = 0.25, y = -0.32, label = cor_label, hjust = 0, size = 5) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.border = element_blank(),
+    axis.line = element_line(color = "black"),
+    axis.ticks = element_line(color = "black")
+  )
+dev.off()
+```
+
+
+
+```{r}
+
+write.table(mr_cis_all, 
+              file = paste0(output_dir, '/', prefix, "_", label, ".txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+```
+
+
+

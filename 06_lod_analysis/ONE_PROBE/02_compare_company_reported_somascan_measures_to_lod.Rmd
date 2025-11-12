@@ -1,0 +1,240 @@
+---
+title: "02_compare_soma_measures_to_lod"
+author: "J Nicholas"
+date: "2024-09-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library(readxl)
+```
+
+```{r}
+### Read in Global LOD measures -- company reported
+lod_global<-read_xlsx('/proj/raffieldlab/projects/MESA/SomaScan/UCSF-Ganz-MESA  - Clinical and SomaScan Data-selected/SomaScan_v4.1_7K_Annotated Content.XLSX', skip = 8)
+
+lod_global<-lod_global%>%select(SeqId, `LoDB (RFU)`)
+colnames(lod_global)[colnames(lod_global) == 'SeqId'] <- 'SeqID'
+colnames(lod_global)[colnames(lod_global) == 'LoDB (RFU)'] <- 'LOD'
+
+### Read in all Exam 1 Soma measures -- ANML normalized values per company recommendation
+measures<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/somascan7k/mesa_somascan7k_EXAM1_SS-2212385_v4.1_EDTAPlasma.hybNorm.medNormInt.plateScale.calibration.anmlQC.qcCheck.anmlSMP_IDmatched_10302023.txt')
+
+### Read in protein list
+proteins<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/data/mesa/protein_lists/soma7k_olink3k_overlapping_proteins_key_mesa_2708assays_2157proteins.txt')
+
+### Read in participants list
+participants<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates/mesa_soma7k_olink3k_exam1_qtl_participant_list_RELATEDS_OUT.txt')
+
+### Read in cis-pQTL data
+pqtl<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/one_probe/mesa_soma7k_olink3k_cispqtl_5e-8_ONE_PROBE_per_uniprot_annotated_per_snp.txt')
+
+### Read in trans-pQTL data
+trans<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/transpqtl_characterization/03_annotated_credible_sets/one_probe/mesa_soma7k_olink3k_transpqtl_1e-11_ONE_PROBE_per_uniprot_annotated_per_snp.txt')
+
+corr<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id_n1930_03202024.txt')
+
+probes_to_keep<-corr%>%filter(pair_rank==1)
+```
+
+```{r}
+corr<-corr%>%select(SeqId, correlation)
+
+# Generate list of Olink IDs with a cis-pQTL in our analysis
+pqtl<-pqtl%>%filter(!is.na(cs_id_soma))%>%
+  filter(lead_soma==TRUE)%>%
+  distinct(SeqId_Soma) #840
+
+# Generate list of Olink IDs with a trans-pQTL in our analysis
+transpqtl<-trans%>%filter(lead_soma==TRUE)
+
+# Generate list of Olink IDs with a pleiotropic trans-pQTL in our analysis
+pleiotropic<-trans%>%filter(lead_soma==TRUE)%>%
+  filter(Soma_CS_in_Pleiotropic_Region==TRUE)
+```
+
+
+```{r}
+# Format seqIDs in LOD global
+lod_global$SeqID <- paste0("seq.", lod_global$SeqID)
+lod_global$SeqID <- gsub("-", ".", lod_global$SeqID)
+
+
+# Generate list of SeqIDs with a cis-pQTL in our analysis
+colnames(pqtl)[colnames(pqtl) == 'SeqId_Soma'] <- 'SeqID'
+
+# Filter measures down to those included in our study
+measures<-measures%>%filter(sidno%in%participants$sidno)
+
+measures_long <- measures %>%
+  pivot_longer(
+    cols = starts_with("seq"),  # Columns that start with "OID"
+    names_to = "SeqID",        # New column name for the OID values
+    values_to = "RFU"          # New column name for the corresponding values
+  )
+
+### Filter to protein measures used in our analysis 
+measures_long<-measures_long%>%filter(SeqID %in% probes_to_keep$SeqId)
+
+length(unique(measures_long$SeqID))
+```
+
+
+```{r}
+### Look at number of samples with measures below Global LOD
+combined<-left_join(measures_long, lod_global, by="SeqID")
+
+length(unique(combined$sidno))
+
+
+### Make indicator column that denotes "TRUE" if a given SeqID has a pQTL on Olink
+combined<-combined%>%mutate(cispQTL=ifelse(SeqID%in%pqtl$SeqID, "TRUE", "FALSE"))%>%
+  mutate(transpQTL=ifelse(SeqID%in%transpqtl$SeqId_Soma, "TRUE", "FALSE"))%>%
+  mutate(pleiotropic_transpQTL=ifelse(SeqID%in%pleiotropic$SeqId_Soma, "TRUE", "FALSE"))
+
+table(combined$cispQTL)
+table(combined$transpQTL)
+table(combined$pleiotropic_transpQTL)
+```
+
+
+```{r}
+combined<-combined%>%mutate(Below_LOD=ifelse(RFU<LOD, TRUE, FALSE))%>%
+  group_by(SeqID)%>%
+  mutate(Total_Measures=n_distinct(sidno, PlateId))%>%
+  ungroup()
+
+
+# Create df of measures below LOD, and count how many have measures below LOD 
+below_lod<-combined%>%filter(Below_LOD==TRUE)%>%
+  group_by(SeqID)%>%
+  mutate(Total_Measures_Below_LOD=n_distinct(sidno, PlateId))%>%
+  ungroup()%>%
+  distinct(SeqID, .keep_all = T)
+
+# Create df of measures above LOD, and count how many measures above LOD for each protein
+above_lod<-combined%>%filter(Below_LOD==FALSE)%>%
+  group_by(SeqID)%>%
+  mutate(Total_Measures_Above_LOD=n_distinct(sidno, PlateId))%>%
+  ungroup()%>%
+  distinct(SeqID, .keep_all = T)
+
+# Combined counts of measures above/below LOD for each protein into dataframe
+combined<-combined%>%select(SeqID, Total_Measures, cispQTL, transpQTL, pleiotropic_transpQTL)%>%
+  distinct(SeqID, Total_Measures, cispQTL, transpQTL, pleiotropic_transpQTL)
+
+below_lod<-below_lod%>%select(SeqID, Total_Measures_Below_LOD)
+above_lod<-above_lod%>%select(SeqID, Total_Measures_Above_LOD)
+
+lod_counts<-left_join(combined, below_lod, by="SeqID")
+lod_counts<-left_join(lod_counts, above_lod, by="SeqID")
+
+```
+
+
+```{r}
+# Change NA values to 0 if all values above/below LOD
+lod_counts<-lod_counts%>%mutate(Total_Measures_Below_LOD = ifelse(is.na(Total_Measures_Below_LOD) &
+                                                        Total_Measures_Above_LOD==Total_Measures, 0,
+                                                      Total_Measures_Below_LOD))%>%
+  mutate(Total_Measures_Above_LOD = ifelse(is.na(Total_Measures_Above_LOD) &
+                                                        Total_Measures_Below_LOD==Total_Measures, 0,
+                                                      Total_Measures_Above_LOD))
+
+# Calculate % of measures below LOD 
+lod_counts<-lod_counts%>%
+  mutate(Percent_Below_LOD=Total_Measures_Below_LOD/Total_Measures*100)%>%
+  mutate(Percent_Above_LOD=Total_Measures_Above_LOD/Total_Measures*100)%>%
+  arrange(Percent_Below_LOD)
+
+lod_counts
+
+pdf("/proj/raffieldlab/users/jnichol/proteomics/images/FOR_MANUSCRIPT_1/lod/mesa_soma7k_percent_measures_above_LOD.pdf", height = 6, width = 8)
+
+# Adjust plot margins to prevent y-axis label cutoff (increase left margin)
+par(mar = c(5, 6, 4, 2))  # Increase the left margin (second value)
+
+
+# Create the histogram with customization
+hist(lod_counts$Percent_Above_LOD,
+     main = "",  # Remove the title
+     xlab = "Percent Above LOD",  # Modify x-axis label
+     ylab = "Frequency",  # Add y-axis label
+     col = "salmon",  # Optional: Color of the bars
+     cex.axis = 1.5,  # Increase axis label font size
+     cex.lab = 1.5,   # Increase x and y-axis label font size
+     cex.main = 1.5,  # Increase title font size (even though title is removed)
+     cex.sub = 1.5,   # Increase subtitle font size if any
+     xlim = c(0, 100), # Manually set x-axis limits (adjust this as needed)
+     ylim = c(0, 2200)   # Manually set y-axis limits (adjust this as needed)
+)
+
+# Close the PDF device
+dev.off()
+```
+
+
+```{r}
+# Define the total distinct SeqIDs for percentage calculations
+total_seqids <- lod_counts %>%  filter(!is.na(Percent_Below_LOD)) %>% distinct(SeqID) %>% nrow()
+
+# Create the summary table with an additional Percent column
+summary_table <- rbind(
+  data.frame(
+    Description = "Total Distinct SeqIDs",
+    Count = lod_counts %>% distinct(SeqID) %>% nrow(), 
+    Percent = NA
+  ),
+  data.frame(
+    Description = "Distinct SeqIDs (non-NA Percent_Below_LOD)",
+    Count = lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(!is.na(Percent_Below_LOD)) %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "SeqIDs with Percent_Above_LOD > 50%",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50) %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50) %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "Distinct SeqIDs where cispQTL == TRUE",
+    Count = lod_counts %>% filter(cispQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(cispQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "SeqIDs with transpQTL == TRUE",
+    Count = lod_counts %>% filter(transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "SeqIDs with Percent_Above_LOD > 50% and pleiotropic_transpQTL == TRUE",
+    Count = lod_counts %>% filter(pleiotropic_transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(pleiotropic_transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "SeqIDs with Percent_Above_LOD > 50% and cispQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50 & cispQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50 & cispQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+    data.frame(
+    Description = "SeqIDs with Percent_Above_LOD > 50% and transpQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50 & transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50 & transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "SeqIDs with Percent_Above_LOD > 50% and pleiotropic_transpQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD > 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD > 50 & pleiotropic_transpQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  ),
+  data.frame(
+    Description = "SeqIDs with Percent_Above_LOD < 50% and cispQTL == TRUE",
+    Count = lod_counts %>% filter(Percent_Above_LOD < 50 & cispQTL == "TRUE") %>% distinct(SeqID) %>% nrow(),
+    Percent = (lod_counts %>% filter(Percent_Above_LOD < 50 & cispQTL == "TRUE") %>% distinct(SeqID) %>% nrow()) / total_seqids * 100
+  )
+)
+
+# Display the summary table
+print(summary_table)
+```

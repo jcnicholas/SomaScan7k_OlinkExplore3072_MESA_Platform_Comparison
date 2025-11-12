@@ -1,0 +1,85 @@
+---
+title: "look_at_apol1_results"
+author: "J Nicholas"
+date: "2024-12-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+leads<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/all_probes/mesa_soma7k_olink3k_per_probe_PLATFORM_DISCORDANT_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt')
+
+leads<-leads%>%filter(Entrez.Gene.Name=="APOL1")
+
+leads_soma<-leads%>%select(SeqId_Soma, soma_lead_variant, slope_soma, slope_se_soma, pval_nominal_soma)
+leads_olink<-leads%>%select(OlinkID, olink_lead_variant,  slope_olink, slope_se_olink, pval_nominal_olink)
+
+ol_adj<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/sensitivity_analyses/adjust_for_apol1_g1_g2/cis_pqtl/olink3k/cis_nominal/cis_nominal_txt/mesa.olink3k.allchr.cis.nominal.txt')
+
+so_adj<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/sensitivity_analyses/adjust_for_apol1_g1_g2/cis_pqtl/soma7k/cis_nominal/cis_nominal_txt/mesa.soma7k.allchr.cis.nominal.txt')
+
+convert_variant_id <- function(variant_id) {
+  parts <- strsplit(variant_id, "_")[[1]]
+  chr <- paste0("chr", parts[1])
+  pos <- parts[2]
+  ref <- parts[3]
+  alt <- parts[4]
+  new_format <- paste(chr, ":", pos, ":", ref, ":", alt, sep = "")
+  return(new_format)
+}
+
+# Apply the function to the variant_id column
+ol_adj$variant_id <- sapply(ol_adj$variant_id, convert_variant_id)
+so_adj$variant_id <- sapply(so_adj$variant_id, convert_variant_id)
+
+# Split phenotype_id into two columns
+ol_adj <- ol_adj %>%
+  separate(phenotype_id, into = c("OlinkID", "Gene"), sep = "_")
+
+# Split phenotype_id into two columns
+so_adj <- so_adj %>%
+  separate(phenotype_id, into = c("SeqId_Soma", "Gene"), sep = "_")
+
+ol_adj<-ol_adj%>%
+  filter(variant_id==leads_olink$olink_lead_variant & OlinkID==leads_olink$OlinkID)
+
+so_adj<-so_adj%>%
+  filter(variant_id==leads_soma$soma_lead_variant & SeqId_Soma==leads_soma$SeqId_Soma)
+
+
+soma<-left_join(leads_soma, so_adj, 
+          by=c("SeqId_Soma", "soma_lead_variant"="variant_id"))%>%
+  rename("slope_unadj"="slope_soma", 
+         "slope_se_unadj"="slope_se_soma",
+         "pval_nominal_unadj"="pval_nominal_soma")
+
+left_join(leads_olink, ol_adj, 
+          by=c("OlinkID", "olink_lead_variant"="variant_id"))
+
+olink<-left_join(leads_olink, ol_adj, 
+          by=c("OlinkID", "olink_lead_variant"="variant_id"))%>%
+  rename("slope_unadj"="slope_olink", 
+         "slope_se_unadj"="slope_se_olink",
+         "pval_nominal_unadj"="pval_nominal_olink")%>%
+  distinct(OlinkID, olink_lead_variant, .keep_all = T)
+```
+```{r}
+write.table(soma, 
+              file = paste0("/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/sensitivity_analyses/adjust_for_apol1_g1_g2/results_summary/mesa_soma_apol1_leads_pre_post_g1_g2_adj.txt"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(olink, 
+              file = paste0("/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/sensitivity_analyses/adjust_for_apol1_g1_g2/results_summary/mesa_olink_apol1_leads_pre_post_g1_g2_adj"), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+

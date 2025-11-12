@@ -1,0 +1,123 @@
+---
+title: "filter_cis_pQTL_credible_sets_by_ld_ONE_PROBE"
+author: "J Nicholas"
+date: "2024-10-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+file_path="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/soma7k/trans/formatted_credible_sets"
+
+## ALL probes per uniprot -- filtered to significant credible sets
+credible_sets<-read.delim(paste0(file_path, '/mesa.soma7k.trans.p1e-11.significant.cis.susie.credible.sets.one.probe.per.uniprot.txt'))
+
+ld_data<-data.table::fread('/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_cs_variant_ld/trans_credible_sets/mesa_transpQTL_snp_ld.ld.gz')
+
+credible_sets$variant_id_plink<-credible_sets$variant_id
+
+# Apply gsub to remove 'chr' and replace ':' with '_'
+credible_sets$variant_id_plink <- gsub("^chr", "", credible_sets$variant_id_plink)  # Remove 'chr'
+credible_sets$variant_id_plink <- gsub(":", "_", credible_sets$variant_id_plink)    # Replace ':' with '_'
+```
+
+
+```{r}
+ld_data_high <- ld_data %>%
+  filter(R2 > 0.1) %>%
+  select(SNP_A, SNP_B, R2)
+
+# Create a subset with the necessary columns
+subset <- credible_sets %>% select(SeqId_Soma, cs_id, variant_id_plink)
+
+# Generate all combinations of cs_id and variant_id pairs within each SeqId_Soma
+credible_sets_long <- subset %>%
+  # Self-join on SeqId_Soma to create pairs of cs_id and variant_id
+  inner_join(subset, by = "SeqId_Soma", suffix = c("_1", "_2")) %>%
+  # Filter out rows where cs_id pairs are identical to avoid duplicates
+  #filter(cs_id_1 != cs_id_2) %>%
+  # Sort and remove duplicate pairs (e.g., (cs_id_1, cs_id_2) == (cs_id_2, cs_id_1))
+  rowwise() %>%
+  mutate(pair = paste(sort(c(cs_id_1, cs_id_2)), collapse = "_"),
+         variant_pair = paste(sort(c(variant_id_plink_1, variant_id_plink_2)), collapse = "_")) %>%
+  distinct(SeqId_Soma, pair, variant_pair, .keep_all = TRUE) %>%
+  select(-pair, -variant_pair)
+
+# Join to filter pairs where (variant_id_1, variant_id_2) matches (SNP_A, SNP_B) or vice versa
+credible_sets_filtered <- credible_sets_long %>%
+  # First join where variant_id_1 matches SNP_A and variant_id_2 matches SNP_B
+  inner_join(ld_data_high, by = c("variant_id_plink_1" = "SNP_A", "variant_id_plink_2" = "SNP_B")) %>%
+  bind_rows(
+    # Second join where variant_id_1 matches SNP_B and variant_id_2 matches SNP_A
+    credible_sets_long %>%
+      inner_join(ld_data_high, by = c("variant_id_plink_1" = "SNP_B", "variant_id_plink_2" = "SNP_A"))
+  )  %>%
+  filter(!cs_id_1 == cs_id_2)
+
+# Filter credible_sets to remove rows where cs_id_soma is in cs_id_2 of credible_sets_filtered
+filtered_credible_sets <- credible_sets %>% filter(!cs_id %in% credible_sets_filtered$cs_id_2)
+
+filtered_credible_sets$variant_id_plink<-NULL
+
+write.table(filtered_credible_sets, 
+             paste0(file_path, '/mesa.soma7k.trans.p1e-11.significant.cis.susie.credible.sets.one.probe.per.uniprot.REMOVED.CS.IN.LD.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+### CHECKS
+# Distinct counts from various datasets
+distinct_counts <- data.frame(
+  Description = c("Total Distinct SeqId_Soma (original)", 
+                  "Total Distinct cs_id (original)",
+                  "Total Distinct SeqId_Soma (long format)", 
+                  "Total Distinct cs_id_1 (long format)", 
+                  "Distinct SeqId_Soma (filtered)", 
+                  "Distinct cs_id_1 & cs_id_2 (filtered)", 
+                  "Distinct cs_id_2 (filtered)", 
+                  "Distinct cs_id_1 (filtered)", 
+                  "Distinct SeqId_Soma (filtered credible sets)", 
+                  "Total Distinct cs_id (filtered credible sets)"),
+  Count = c(
+    n_distinct(credible_sets$SeqId_Soma),         # Total distinct SeqId_Soma in original credible sets
+    n_distinct(credible_sets$cs_id),               # Total distinct cs_id in original credible sets
+    n_distinct(credible_sets_long$SeqId_Soma),     # Total distinct SeqId_Soma in long format
+    n_distinct(credible_sets_long$cs_id_1),        # Total distinct cs_id_1 in long format
+    n_distinct(credible_sets_filtered$SeqId_Soma),  # Distinct SeqId_Soma in filtered credible sets
+    n_distinct(credible_sets_filtered$cs_id_1, credible_sets_filtered$cs_id_2),  # Distinct cs_id_1 & cs_id_2 in filtered credible sets
+    n_distinct(credible_sets_filtered$cs_id_2),    # Distinct cs_id_2 in filtered credible sets
+    n_distinct(credible_sets_filtered$cs_id_1),    # Distinct cs_id_1 in filtered credible sets
+    n_distinct(filtered_credible_sets$SeqId_Soma),  # Distinct SeqId_Soma in filtered credible sets
+    n_distinct(filtered_credible_sets$cs_id)        # Total distinct cs_id in filtered credible sets
+  )
+)
+
+# View the distinct counts table
+print(distinct_counts)
+
+distinct_counts_slim <- data.frame(
+  Description = c("Total Distinct SeqId_Soma (original)", 
+                  "Total Distinct cs_id (original)",
+                  "Distinct SeqId_Soma (filtered credible sets)", 
+                  "Total Distinct cs_id (filtered credible sets)"),
+  Count = c(
+    n_distinct(credible_sets$SeqId_Soma),         # Total distinct SeqId_Soma in original credible sets
+    n_distinct(credible_sets$cs_id),               # Total distinct cs_id in original credible sets
+    n_distinct(filtered_credible_sets$SeqId_Soma),  # Distinct SeqId_Soma in filtered credible sets
+    n_distinct(filtered_credible_sets$cs_id)        # Total distinct cs_id in filtered credible sets
+  )
+)
+
+# View the distinct counts table
+print(distinct_counts_slim)
+```
+

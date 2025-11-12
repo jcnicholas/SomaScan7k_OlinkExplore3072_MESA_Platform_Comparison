@@ -1,0 +1,856 @@
+---
+title: "table_6_ONE_PROBE_epi_counts_for_paper"
+author: "J Nicholas"
+date: "2024-10-30"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/across_ancestries/mesa_soma7k_olink3k_all_probes_epi_analysis_full_results_age_sex_bmi_t2d_with_heterogeneity.txt')
+
+probes_to_keep<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/traits_and_covariates/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt')
+
+prot_summary<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/04_cispQTL_summaries/ALL_PROBES_PER_UNIPROT/mesa_soma7k_olink3k_per_probe_PROTEIN_SUMMARY_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_protein.txt')
+
+## FILTER to one probe per UniProt
+#dat<-dat%>%filter(SeqId_Soma %in% probes_to_keep$SeqId & OlinkID %in% probes_to_keep$OlinkID)
+
+prot_summary<-prot_summary%>%select(UniProt, UniProt_has_cis_pQTL_on_Soma, UniProt_has_cis_pQTL_on_Olink, correlation,
+         UniProt_has_platform_concordant_cis_pQTL, UniProt_has_platform_discordant_cis_pQTL,
+         UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Soma,
+         UniProt_associates_with_VEP_PAV_on_Soma, 
+         UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma,
+         UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Soma, 
+         UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Olink,
+         UniProt_associates_with_VEP_PAV_on_Olink, 
+         UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink,
+         UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Olink)
+
+dat<-left_join(dat, prot_summary)
+```
+
+```{r}
+## comparison -- no significance filter
+counts_correlation_all <- bind_rows(
+  # Age conditions
+  dat %>%
+ summarise(
+      Condition = "Effect Size Correlation Soma_Age_Association + Olink_Age_Association",
+      Correlation = cor(estimate_Age_soma, estimate_Age_olink)
+    ),
+  
+  # Sex conditions
+  dat %>%
+ summarise(
+      Condition = "Effect Size Correlation Soma_Sex_Association + Olink_Sex_Association",
+      Correlation = cor(estimate_Sex_soma, estimate_Sex_olink)
+    ),
+  
+  # BMI conditions
+  dat %>%
+summarise(
+      Condition = "Effect Size Correlation Soma_BMI_Association + Olink_BMI_Association",
+      Correlation = cor(estimate_BMI_soma, estimate_BMI_olink)
+    ),
+  
+  # T2D conditions
+  dat %>%
+  summarise(
+      Condition = "Effect Size Correlation Soma_T2D_Association + Olink_T2D_Association",
+      Correlation = cor(estimate_T2D_soma, estimate_T2D_olink)
+    )
+)
+
+counts_concordance_all <- bind_rows(
+  dat %>%
+    filter(Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "Age DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Age_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  
+  dat %>%
+    filter(Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "Sex DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Sex_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  
+  dat %>%
+    filter(Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "BMI DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "BMI_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  
+  dat %>%
+    filter(Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "BMI DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "T2D_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    )
+  )
+counts_correlation_all
+counts_concordance_all
+```
+
+
+
+```{r}
+### P<0.05 -- counts, direction
+counts <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & estimate_Age_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + estimate_Age_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & estimate_Age_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + estimate_Age_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE & estimate_Age_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05 + estimate_Age_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE & estimate_Age_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05 + estimate_Age_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & estimate_Sex_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + estimate_Sex_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & estimate_Sex_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + estimate_Sex_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE & estimate_Sex_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05 + estimate_Sex_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE & estimate_Sex_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05 + estimate_Sex_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & estimate_BMI_soma > 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + estimate_BMI_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & estimate_BMI_soma < 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + estimate_BMI_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE & estimate_BMI_olink > 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05 + estimate_BMI_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE & estimate_BMI_olink < 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05 + estimate_BMI_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    ),
+  
+  
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & estimate_T2D_soma > 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + estimate_T2D_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & estimate_T2D_soma < 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + estimate_T2D_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE & estimate_T2D_olink > 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05 + estimate_T2D_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE & estimate_T2D_olink < 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05 + estimate_T2D_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    )
+)
+
+
+counts_concordance <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE & 
+           Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05 + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE & 
+           Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05 + Age_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE & 
+           Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05 + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE & 
+           Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05 + Sex_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE & 
+           Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05 + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE & 
+           BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05 + BMI_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE & 
+           Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05 + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE & 
+           T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05 + T2D_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    )
+)
+
+counts_correlation <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05",
+      Correlation = cor(estimate_Age_soma, estimate_Age_olink)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05",
+      Correlation = cor(estimate_Sex_soma, estimate_Sex_olink)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05",
+      Correlation = cor(estimate_BMI_soma, estimate_BMI_olink)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05",
+      Correlation = cor(estimate_T2D_soma, estimate_T2D_olink)
+    )
+)
+
+counts
+counts_concordance
+counts_correlation
+```
+```{r}
+### P<BONFERRONI -- counts, direction
+counts_bon <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & estimate_Age_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + estimate_Age_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & estimate_Age_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + estimate_Age_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE & estimate_Age_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni + estimate_Age_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE & estimate_Age_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni + estimate_Age_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & estimate_Sex_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + estimate_Sex_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & estimate_Sex_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + estimate_Sex_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE & estimate_Sex_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni + estimate_Sex_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE & estimate_Sex_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni + estimate_Sex_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & estimate_BMI_soma > 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + estimate_BMI_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & estimate_BMI_soma < 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + estimate_BMI_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE & estimate_BMI_olink > 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni + estimate_BMI_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE & estimate_BMI_olink < 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni + estimate_BMI_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    ),
+  
+  
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & estimate_T2D_soma > 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + estimate_T2D_soma>0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & estimate_T2D_soma < 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + estimate_T2D_soma<0",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Probes = n_distinct(SeqId_Soma)
+    ),
+  
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE & estimate_T2D_olink > 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni + estimate_T2D_olink>0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE & estimate_T2D_olink < 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni + estimate_T2D_olink<0",
+      Probes = n_distinct(OlinkID)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Probes = n_distinct(OlinkID)
+    )
+)
+
+
+counts_concordance_bon <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE & 
+           Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni + Age_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE & 
+           Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni + Sex_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE & 
+           BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni + BMI_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE & 
+           T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni + T2D_Association_Heterogeneous_p_bonferroni",
+      Probes = n_distinct(SeqId_Soma, OlinkID)
+    )
+)
+
+counts_correlation_bon <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni",
+      Correlation = cor(estimate_Age_soma, estimate_Age_olink)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni",
+      Correlation = cor(estimate_Sex_soma, estimate_Sex_olink)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni",
+      Correlation = cor(estimate_BMI_soma, estimate_BMI_olink)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni",
+      Correlation = cor(estimate_T2D_soma, estimate_T2D_olink)
+    )
+)
+
+counts_bon
+counts_concordance_bon
+counts_correlation_bon
+```
+
+

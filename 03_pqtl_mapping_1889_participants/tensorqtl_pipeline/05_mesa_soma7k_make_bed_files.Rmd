@@ -1,0 +1,115 @@
+---
+title: "make_phenotype_files"
+author: "J Nicholas"
+date: "2024-04-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+library("readxl")
+library(stringr)
+```
+
+
+This script: 
+- Selects for overlapping protein targets (specified in key generated in script 00b)
+- Creates bed file that can be used for both cis and trans, and trans_susie tensorQTL input.
+
+
+Based off of this earlier iteration of script: 
+/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/traits_and_covariates/scripts/mesa_olink3k_make_tensorQTL_phenotype_files_01032024.Rmd
+
+```{r}
+out_dir<-"/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/traits_and_covariates"
+
+# Read in inverse normalized protein residuals -- generated in script 04
+dat<-read.delim(paste0(out_dir, '/mesa_soma7k_invn_protein_residuals.txt'))
+
+# Read in trait key -- generated in script 00b
+key<-read.delim(paste0(out_dir, '/mesa_soma7k_olink3k_key_n2157proteins.txt'))
+```
+
+```{r}
+# Arrange dataframe by IDs 
+dat<-dat%>%arrange(NWDID)
+
+# Transpose dataframe 
+dat_t<-t(dat)
+dat_t<-as.data.frame(dat_t)
+
+# Assign the first row as column names
+colnames(dat_t) <- dat_t[1, ]
+
+# Remove the first row
+dat_t <- dat_t[-1, ]
+
+# Add the row names (assay_panel) as a column named SeqId_Soma
+dat_t$SeqId_Soma <- rownames(dat_t)
+
+# Reorder
+dat_t<-dat_t%>%select(SeqId_Soma, everything())
+
+# Select Soma relevant columns
+soma_key<-key%>%select('SeqId_Soma','chr','start_tss','end_tss', 'Entrez.Gene.Name', 'UniProt')
+
+soma_key <- soma_key %>%
+  distinct(SeqId_Soma, .keep_all = TRUE) 
+
+n_traits<-length(unique(soma_key$SeqId_Soma))
+
+# change column names to match other dataframes
+colnames(soma_key)[colnames(soma_key) == 'start_tss'] <- 'start'
+colnames(soma_key)[colnames(soma_key) == 'end_tss'] <-'end'
+
+### MERGE DATA WITH OLINK KEY TO GET PROTEIN TARGETS OVERLAPPING SOMA WITH GENE COORDINATES FOR ENCODING GENE ONLY 
+dat_t<-inner_join(dat_t, soma_key) 
+
+# Reorder columns
+dat<-dat_t%>%select(chr,start,end,SeqId_Soma,Entrez.Gene.Name,UniProt,everything())
+
+# Make a phenotype column with merged probe ID and Entrez.Gene.Name
+dat$phenotype<-paste(dat$SeqId_Soma, dat$Entrez.Gene.Name, sep = "_")
+
+dat<-dat%>%select(chr,start,end,phenotype,SeqId_Soma,Entrez.Gene.Name,UniProt,everything())
+
+# Remove extra columns
+dat$SeqId_Soma<-NULL
+dat$Entrez.Gene.Name<-NULL
+dat$UniProt<-NULL
+
+# Remove chr string
+dat <- dat %>% mutate_at('chr', str_replace, 'chr', '')
+
+# Sort the file by ascending chromosome -- IMPORTANT for bed files!
+dat<-dat %>% arrange(as.numeric(chr),as.numeric(start), as.numeric(end))
+
+# Change Chr column name to match example
+colnames(dat)[colnames(dat) == 'chr'] <- '#chr'
+
+# Select phenotypes to write out to their own file
+
+phenotypes<-dat%>%select(phenotype)%>%distinct(phenotype)
+phenotypes
+```
+
+
+
+```{r}
+write.table(dat, 
+              file = paste0(out_dir, '/mesa_soma7k_phenotype_file.bed'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+
+write.table(phenotypes, 
+            file = paste0(out_dir, '/mesa_soma7k_overlapping_phenotypes_list.txt'), 
+            row.names = FALSE, 
+            col.names = FALSE, 
+            quote = FALSE, 
+            sep = '\t')
+```
+

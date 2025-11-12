@@ -1,0 +1,941 @@
+---
+title: "adjust_for_platform_specific_cis_pqtl_OLINK"
+author: "J Nicholas"
+date: "2024-07-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+output_dir="/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_specific_PAV"
+
+# Read in platform discordant cis-pQTL
+specific<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/cispqtl_characterization/intermediate_files/04_cispQTL_summaries/ALL_PROBES_PER_UNIPROT/mesa_olink3k_per_probe_CS_ONLY_ON_OLINK_cispqtl_summary_5e-8_ALL_PROBES_per_uniprot_annotated_per_credible_set.txt')
+
+# Read in full cispQTL results -- annotated per script (script 03 results)
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+# Define the snp directory
+snp_dir<-"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink"
+
+# Read in inverse normal transformed somascan data
+soma<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/formatted_input_data/mesa_soma7k_invn_n1889_with_covar.txt')
+
+# Read in inverse normal transformed olink data
+olink<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/formatted_input_data/mesa_olink3k_invn_n1889_with_covar.txt')
+
+# Read in list of most correlated prob pairs, will be used to generate an indicator column in final chunk
+correlation<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/correlation_analysis/mesa/soma7k_x_olink3k_all_overlapping/results/pearsons_correlation/mesa_soma7k_olink3k_pearson_correlation_by_probe_id_n1930_03202024.txt')
+
+# Generate the list of most correlated probe pairs we report in main analysis
+probes_to_keep<-correlation%>%filter(pair_rank==1)
+```
+
+```{r}
+pqtl_dat<-dat
+```
+
+
+```{r}
+# Step 1 -- find the missense variants for each credible set 
+pavs<-dat%>%filter(cs_id_olink%in%specific$cs_id_olink)%>%
+  filter(Olink_CS_contains_VEP_PAV_for_Protein_Encoding_Gene== TRUE)%>%
+  filter(VEP_PAV_for_protein_encoding_gene==TRUE)
+
+pavs<-pavs%>%select(variant_id, Entrez.Gene.Name, UniProt, cs_id_olink)%>%
+  distinct(variant_id, UniProt, .keep_all = T)
+
+pavs_to_adjust_for<-pavs%>%select(variant_id)
+ 
+# Remove "chr" and replace ":" with "_"
+pavs_to_adjust_for$variant_id <- gsub("^chr", "", pavs_to_adjust_for$variant_id) # Remove "chr"
+pavs_to_adjust_for$variant_id <- gsub(":", "_", pavs_to_adjust_for$variant_id)   # Replace ":" with "_"
+
+# Remove "chr" and replace ":" with "_"
+pavs$variant_id <- gsub("^chr", "", pavs$variant_id) # Remove "chr"
+pavs$variant_id <- gsub(":", "_", pavs$variant_id)   # Replace ":" with "_"
+
+write.table(pavs_to_adjust_for, 
+             paste0(snp_dir,'/snps_to_extract.txt'), 
+              row.names = F, 
+              col.names = F, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+#```{r}
+### STEP 2: Extract specified SNPs by writing shell script -- note you need to manually paste snp_dir path multiple places here ### 
+
+# Define the bash script content
+bash_script <- "#!/bin/bash
+#SBATCH --job-name extract_snps
+#SBATCH -N 1
+#SBATCH -t 80:00:00
+#SBATCH --mem=60g
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=jnicholas@unc.edu
+#SBATCH --output=/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink/log/extract_snps_%a.log
+#SBATCH --error=/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink/log/extract_snps_%a.err
+
+source ~/.bashrc
+
+# Load the required module
+module load plink/1.90b3
+
+
+# Define the base directory for the bfile
+base_dir=\"/proj/raffieldlab/users/mgillman/data/MESA/wgs/bed/topmed.freeze.10b.chr\"
+
+# Define the output directory
+output_dir=\"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink\"
+
+# Read SNP IDs from the file
+snp_file=\"/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink/snps_to_extract.txt\"
+while IFS= read -r snp; do
+  # Extract chromosome number from the SNP ID
+  chr=$(echo \"$snp\" | cut -d'_' -f1)
+  
+  # Construct the bfile path
+  bfile=\"${base_dir}${chr}.n7872.MESA.pass\"
+  
+  # Construct the output file name
+  output_file=\"${output_dir}/$(echo \"$snp\" | sed 's/_/./g')\"
+  
+  # Run the plink command
+  plink --bfile \"$bfile\" --recodeA --out \"$output_file\" --snps \"$snp\"
+done < \"$snp_file\"
+"
+
+# Write the bash script to a file
+writeLines(bash_script, "/proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink/extract_snps.sh")
+
+# Make the script executable
+system("chmod +x /proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink/extract_snps.sh")
+
+# Run the script
+system("sbatch /proj/raffieldlab/users/jnichol/proteomics/wgs/mesa/freeze10_mesa_extracted_snps/platform_specific_olink/extract_snps.sh")
+#```
+
+
+
+```{r}
+#### STEP 3: Compile genotype data. Read all files ending in .raw into R, merge files together to get one dataframe with individual id and genotype at given snps ####
+
+# Load the necessary package
+library(data.table)
+
+# Get a list of all .raw files in the directory
+file_list <- list.files(path = snp_dir, pattern = "\\.raw$", full.names = TRUE)
+
+# Initialize an empty list to store data tables
+data_list <- list()
+
+# Loop through each file and read it in, removing the specified columns
+for (file in file_list) {
+  dt <- fread(file)
+  # Remove the specified columns if they exist in the data table
+  columns_to_remove <- c("FID", "PAT", "MAT", "SEX", "PHENOTYPE")
+  dt <- dt[, !columns_to_remove, with = FALSE]
+  # Append the cleaned data table to the list
+  data_list[[length(data_list) + 1]] <- dt
+}
+
+# Function to merge two data tables based on the IID column
+merge_data_tables <- function(dt1, dt2) {
+  merge(dt1, dt2, by = "IID", all = TRUE)
+}
+
+# Reduce the list of data tables by merging them iteratively
+snp_data <- Reduce(merge_data_tables, data_list)
+
+### CLEAN UP COLUMN NAMES ###
+# Get the current column names
+col_names <- colnames(snp_data)
+
+# Modify column names by removing everything after the fourth underscore
+new_col_names <- gsub("^([^_]+_[^_]+_[^_]+_[^_]+)_.+$", "\\1", col_names)
+
+# Rename the columns
+colnames(snp_data) <- new_col_names
+```
+```{r}
+### Step 4: Clean up proteomics data input
+
+# Get list of platform discordant SeqId and OlinkID
+
+#pavs$cs_id_soma1<-pavs$cs_id_soma
+pavs$cs_id_olink1<-pavs$cs_id_olink
+
+pavs <- pavs %>%
+  tidyr::separate(col=cs_id_olink1, 
+        into=c("OlinkID", "CS_olink"), sep="_")
+
+probe_key<-correlation%>%select(OlinkID, SeqId)
+
+# Obtain SeqIDs corresponding to each Olink ID with a PAV in CS
+pavs<-left_join(pavs, probe_key, by=c("OlinkID"="OlinkID"))
+
+### SELECT SOMA COLUMN WITH TRAITS WE ARE ASSESSING ###
+# Extract SeqIds from pavs$SeqId
+SeqIds <- pavs$SeqId
+
+# Select columns from soma based on SeqIds
+soma_selected_columns <- c("sidno","NWDID", "age1c", "race1c", "bmi1c", "SEX", "site1c", "diabet1", "PlateId", SeqIds)
+
+# Slim down soma data frame
+soma <- soma %>%
+  select(one_of(soma_selected_columns))
+
+### SELECT OLINK COLUMNS WITH TRAITS WE ARE ASSESSING ###
+# Extract SeqIds from pavs$SeqId
+OlinkIDs <- pavs$OlinkID
+
+# Select columns from soma based on SeqIds
+olink_selected_columns <- c("sidno","NWDID", "age1c", "race1c", "SEX",  "bmi1c", "site1c", "diabet1", "PlateID", OlinkIDs)
+
+# Slim down olink data frame
+olink <- olink %>%
+  select(one_of(olink_selected_columns))
+```
+
+
+
+```{r}
+#### ADJUST EACH INPUT TRAIT FOR PAV COPY NUMBER ~~ OBTAIN RESIDUALS ####
+# Initialize an empty dataframe to store results
+output_df <- data.frame(VariantID = character(),
+                        SeqID = character(),
+                        OlinkID = character(),
+                        Soma = numeric(),
+                        Soma_Residual = numeric(),
+                        Olink = numeric(),
+                        Olink_Residual = numeric(),
+                        IID = character(),  # New column for individual IDs
+                        stringsAsFactors = FALSE)
+
+output_df_soma <- data.frame(VariantID = character(),
+                        SeqID = character(),
+                        OlinkID = character(),
+                        Soma = numeric(),
+                        Soma_Residual = numeric(),
+                        IID = character(),  # New column for individual IDs
+                        stringsAsFactors = FALSE)
+
+output_df_olink <- data.frame(VariantID = character(),
+                        SeqID = character(),
+                        OlinkID = character(),
+                        Olink = numeric(),
+                        Olink_Residual = numeric(),
+                        IID = character(),  # New column for individual IDs
+                        stringsAsFactors = FALSE)
+
+# Loop through each unique variant_id in pavs
+for (variant_id in unique(pavs$variant_id)) {
+  # Extract all rows for the current variant_id
+  rows <- pavs[pavs$variant_id == variant_id, ]
+  
+  for (i in 1:nrow(rows)) {
+    # Extract matching column names from snp_data
+    snp_col <- paste0(variant_id)  # assuming columns in snp_data are named after variant_id
+    
+    # Extract matching column names from soma
+    seq_id <- rows[i, "SeqId"]
+    soma_col <- paste0(seq_id)
+    
+    # Extract matching column names from olink
+    olink_id <- rows[i, "OlinkID"]
+    olink_col <- paste0(olink_id)
+    
+    # Perform regressions and store results
+    if (length(seq_id) > 0) {
+      # Subset data frames
+      subset_snp <- snp_data %>% select("IID", snp_col) %>% filter(!is.na(.[[snp_col]]))
+      subset_soma <- soma[c("NWDID", soma_col)]
+      subset_olink <- olink[c("NWDID", olink_col)]
+      
+      # Merge data frames on NWDID/IID
+      merged_soma <- merge(subset_snp, subset_soma, by.x = "IID", by.y = "NWDID")
+      merged_olink <- merge(subset_snp, subset_olink, by.x = "IID", by.y = "NWDID")
+      
+      # Perform regressions and store residuals
+      if (!is.null(merged_soma) && ncol(merged_soma) > 2) {
+        formula_soma <- as.formula(paste0(soma_col, "~", "`", snp_col, "`"))
+        lm_soma <- lm(formula_soma, data = merged_soma)
+        residuals_soma <- residuals(lm_soma)
+        
+        # Append results to output dataframe for Soma
+        output_df_soma <- rbind(output_df_soma, data.frame(VariantID = rep(variant_id, nrow(merged_soma)),
+                                                 SeqID = rep(seq_id, nrow(merged_soma)),
+                                                 OlinkID = rep(olink_id, nrow(merged_soma)),
+                                                 Soma = merged_soma[, get(soma_col)],  # Use get() to fetch dynamically named column
+                                                 Soma_Residual = residuals_soma,
+                                                 IID = merged_soma$IID)) # Store individual IDs (IID)
+      }
+      
+      if (!is.null(merged_olink) && ncol(merged_olink) > 2) {
+        formula_olink <- as.formula(paste0(olink_col, "~", "`", snp_col, "`"))
+        lm_olink <- lm(formula_olink, data = merged_olink)
+        residuals_olink <- residuals(lm_olink)
+        
+        # Append results to output dataframe for Olink
+        output_df_olink <- rbind(output_df_olink, data.frame(VariantID = rep(variant_id, nrow(merged_olink)),
+                                                 SeqID = rep(seq_id, nrow(merged_olink)),
+                                                 OlinkID = rep(olink_id, nrow(merged_olink)),
+                                                 Olink = merged_olink[, get(olink_col)],
+                                                 Olink_Residual = residuals_olink,
+                                                 IID = merged_olink$IID)) # Store individual IDs (IID)
+      }
+    }
+  }
+}
+
+# Remove rows with NA values (where no regression was performed)
+
+output_df<-full_join(output_df_soma, output_df_olink)
+```
+
+
+```{r}
+#### FORMAT AND JOIN COVARIATES INTO PROTEIN DF ####
+covar_so<-soma%>%select(sidno, NWDID, age1c, race1c, bmi1c, SEX, site1c, diabet1, PlateId)
+covar_ol<-olink%>%select(sidno, PlateID)
+
+colnames(covar_so)[colnames(covar_so) == 'PlateId'] <- 'PlateId_soma'
+colnames(covar_ol)[colnames(covar_ol) == 'PlateID'] <- 'PlateId_olink'
+
+covar<-inner_join(covar_so, covar_ol, by="sidno")
+
+# Format Olink plate values
+covar$PlateId_olink <- sub("^Plate_", "", covar$PlateId_olink)
+covar$PlateId_olink<-as.numeric(covar$PlateId_olink)
+
+
+# Format Soma plate values
+covar$Plate_Number_soma <- sub("^PLT", "", covar$PlateId_soma)
+covar$Plate_Number_soma <- sub("_Rehyb", "", covar$Plate_Number_soma)
+
+covar$Plate_Number_soma<-as.numeric(covar$Plate_Number_soma)
+covar$PlateId_soma<-NULL
+
+colnames(covar)[colnames(covar) == 'Plate_Number_soma'] <- 'Plate_Id_soma'
+
+### Join covariates
+full_dat<-left_join(output_df, covar,by=c("IID"="NWDID"))
+```
+
+```{r}
+# Generate Correlation Results for each protein pre/post adjustment
+correlation_pre_and_post<-output_df%>%group_by(SeqID, OlinkID, VariantID)%>%
+  mutate(correlation_pre_adjustment=cor(Soma, Olink))%>%
+  mutate(correlation_post_adjustment=cor(Soma_Residual, Olink_Residual))%>%
+  distinct(VariantID, SeqID, OlinkID, correlation_pre_adjustment, correlation_post_adjustment)%>%
+  ungroup()
+
+# Clean up correlation results
+pavs_slim<-pavs%>%distinct(SeqId,OlinkID, .keep_all = T)
+
+dat<-left_join(correlation_pre_and_post, pavs_slim, by=c("SeqID"="SeqId", "OlinkID"))
+
+dat<-dat%>%select(UniProt, Entrez.Gene.Name, VariantID, 
+             SeqID, OlinkID, 
+             cs_id_olink, # UPDATE THIS TO REFLECT PLATFORM PAV IS SIGNIFICANT ON
+             correlation_pre_adjustment, correlation_post_adjustment)
+
+dat$correlation_pre_adjustment <- as.numeric(dat$correlation_pre_adjustment)
+
+dat$difference<-(dat$correlation_post_adjustment)-(dat$correlation_pre_adjustment)
+
+hist(dat$difference)
+```
+
+```{r}
+#### AGE REGRESSION -- FUNCTIONAL CODE 
+
+# Initialize an empty dataframe to store results
+results_df <- data.frame(VariantID = character(),
+                         SeqID = character(),
+                         OlinkID = character(),
+                         Estimate_Soma = numeric(),
+                         StdErr_Soma = numeric(),
+                         Statistic_Soma = numeric(),
+                         PValue_Soma = numeric(),
+                         Estimate_Soma_Residuals = numeric(),
+                         StdErr_Soma_Residuals = numeric(),
+                         Statistic_Soma_Residuals = numeric(),
+                         PValue_Soma_Residuals = numeric(),
+                         Estimate_Olink = numeric(),
+                         StdErr_Olink = numeric(),
+                         Statistic_Olink = numeric(),
+                         PValue_Olink = numeric(),
+                         Estimate_Olink_Residuals = numeric(),
+                         StdErr_Olink_Residuals = numeric(),
+                         Statistic_Olink_Residuals = numeric(),
+                         PValue_Olink_Residuals = numeric(),
+                         stringsAsFactors = FALSE)
+
+# Covariates vectors
+covariates_soma <- c("Plate_Id_soma", "site1c")  # Common covariates for both Soma and Olink models
+covariates_olink <- c("PlateId_olink", "site1c")
+
+# Helper function to perform regression and extract results
+perform_regression <- function(data, outcome, predictor, covariates) {
+  formula <- as.formula(paste(outcome, "~", predictor, "+", paste(covariates, collapse = " + ")))
+  model <- lm(formula, data = data)
+  summary_model <- summary(model)
+  estimate <- coef(summary_model)[predictor, "Estimate"]
+  std_err <- coef(summary_model)[predictor, "Std. Error"]
+  statistic <- coef(summary_model)[predictor, "t value"]
+  p_value <- coef(summary_model)[predictor, "Pr(>|t|)"]
+  return(list(estimate = estimate, std_err = std_err, statistic = statistic, p_value = p_value))
+}
+
+# Iterate through each unique VariantID
+for (variant_id in unique(full_dat$VariantID)) {
+  
+  # Subset data for the current VariantID
+  subset_data <- full_dat[full_dat$VariantID == variant_id, ]
+  
+  # Get unique SeqID and OlinkID for the current VariantID
+  seq_id <- unique(subset_data$SeqID)
+  olink_id <- unique(subset_data$OlinkID)
+  
+  # Initialize variables to store results
+  results_row <- data.frame(VariantID = variant_id,
+                            SeqID = seq_id,
+                            OlinkID = olink_id,
+                            Estimate_Soma = NA,
+                            StdErr_Soma = NA,
+                            Statistic_Soma = NA,
+                            PValue_Soma = NA,
+                            Estimate_Soma_Residuals = NA,
+                            StdErr_Soma_Residuals = NA,
+                            Statistic_Soma_Residuals = NA,
+                            PValue_Soma_Residuals = NA,
+                            Estimate_Olink = NA,
+                            StdErr_Olink = NA,
+                            Statistic_Olink = NA,
+                            PValue_Olink = NA,
+                            Estimate_Olink_Residuals = NA,
+                            StdErr_Olink_Residuals = NA,
+                            Statistic_Olink_Residuals = NA,
+                            PValue_Olink_Residuals = NA)
+  
+  # Perform regressions for Soma and Soma_Residuals if SeqID is not NA
+  if (!is.na(seq_id) && nrow(subset_data[subset_data$SeqID == seq_id, ]) > 1) {
+    # Soma
+    results_soma <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "age1c", "Soma", covariates_soma)
+    # Soma Residuals
+    results_soma_residuals <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "age1c", "Soma_Residual", covariates_soma)
+    
+    # Update results_row for Soma
+    results_row$Estimate_Soma <- results_soma$estimate
+    results_row$StdErr_Soma <- results_soma$std_err
+    results_row$Statistic_Soma <- results_soma$statistic
+    results_row$PValue_Soma <- results_soma$p_value
+    
+    # Update results_row for Soma Residuals
+    results_row$Estimate_Soma_Residuals <- results_soma_residuals$estimate
+    results_row$StdErr_Soma_Residuals <- results_soma_residuals$std_err
+    results_row$Statistic_Soma_Residuals <- results_soma_residuals$statistic
+    results_row$PValue_Soma_Residuals <- results_soma_residuals$p_value
+  }
+  
+  # Perform regressions for Olink and Olink_Residuals if OlinkID is not NA
+  if (!is.na(olink_id) && nrow(subset_data[subset_data$OlinkID == olink_id, ]) > 1) {
+    # Olink
+    results_olink <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "age1c", "Olink", covariates_olink)
+    # Olink Residuals
+    results_olink_residuals <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "age1c", "Olink_Residual", covariates_olink)
+    
+    # Update results_row for Olink
+    results_row$Estimate_Olink <- results_olink$estimate
+    results_row$StdErr_Olink <- results_olink$std_err
+    results_row$Statistic_Olink <- results_olink$statistic
+    results_row$PValue_Olink <- results_olink$p_value
+    
+    # Update results_row for Olink Residuals
+    results_row$Estimate_Olink_Residuals <- results_olink_residuals$estimate
+    results_row$StdErr_Olink_Residuals <- results_olink_residuals$std_err
+    results_row$Statistic_Olink_Residuals <- results_olink_residuals$statistic
+    results_row$PValue_Olink_Residuals <- results_olink_residuals$p_value
+  }
+  
+  # Append results_row to results_df
+  results_df <- rbind(results_df, results_row)
+}
+
+# Print the final results dataframe
+print(results_df)
+
+# Store results in age_results for further analysis or export
+age_results <- results_df
+```
+
+```{r}
+#### SEX REGRESSION -- FUNCTIONAL CODE 
+
+# Initialize an empty dataframe to store results
+results_df <- data.frame(VariantID = character(),
+                         SeqID = character(),
+                         OlinkID = character(),
+                         Estimate_Soma = numeric(),
+                         StdErr_Soma = numeric(),
+                         Statistic_Soma = numeric(),
+                         PValue_Soma = numeric(),
+                         Estimate_Soma_Residuals = numeric(),
+                         StdErr_Soma_Residuals = numeric(),
+                         Statistic_Soma_Residuals = numeric(),
+                         PValue_Soma_Residuals = numeric(),
+                         Estimate_Olink = numeric(),
+                         StdErr_Olink = numeric(),
+                         Statistic_Olink = numeric(),
+                         PValue_Olink = numeric(),
+                         Estimate_Olink_Residuals = numeric(),
+                         StdErr_Olink_Residuals = numeric(),
+                         Statistic_Olink_Residuals = numeric(),
+                         PValue_Olink_Residuals = numeric(),
+                         stringsAsFactors = FALSE)
+
+# Covariates vectors
+covariates_soma <- c("Plate_Id_soma", "site1c")  # Common covariates for both Soma and Olink models
+covariates_olink <- c("PlateId_olink", "site1c")
+
+# Helper function to perform logistic regression and extract results
+perform_regression <- function(data, outcome, predictor, covariates) {
+  formula <- as.formula(paste(outcome, "~", predictor, "+", paste(covariates, collapse = " + ")))
+  model <- glm(formula, data = data, family = binomial)
+  summary_model <- summary(model)
+  estimate <- coef(summary_model)[predictor, "Estimate"]
+  std_err <- coef(summary_model)[predictor, "Std. Error"]
+  statistic <- coef(summary_model)[predictor, "z value"]  # Use z value for logistic regression
+  p_value <- coef(summary_model)[predictor, "Pr(>|z|)"]
+  return(list(estimate = estimate, std_err = std_err, statistic = statistic, p_value = p_value))
+}
+
+# Iterate through each unique VariantID
+for (variant_id in unique(full_dat$VariantID)) {
+  
+  # Subset data for the current VariantID
+  subset_data <- full_dat[full_dat$VariantID == variant_id, ]
+  
+  # Get unique SeqID and OlinkID for the current VariantID
+  seq_id <- unique(subset_data$SeqID)
+  olink_id <- unique(subset_data$OlinkID)
+  
+  # Initialize variables to store results
+  results_row <- data.frame(VariantID = variant_id,
+                            SeqID = seq_id,
+                            OlinkID = olink_id,
+                            Estimate_Soma = NA,
+                            StdErr_Soma = NA,
+                            Statistic_Soma = NA,
+                            PValue_Soma = NA,
+                            Estimate_Soma_Residuals = NA,
+                            StdErr_Soma_Residuals = NA,
+                            Statistic_Soma_Residuals = NA,
+                            PValue_Soma_Residuals = NA,
+                            Estimate_Olink = NA,
+                            StdErr_Olink = NA,
+                            Statistic_Olink = NA,
+                            PValue_Olink = NA,
+                            Estimate_Olink_Residuals = NA,
+                            StdErr_Olink_Residuals = NA,
+                            Statistic_Olink_Residuals = NA,
+                            PValue_Olink_Residuals = NA)
+  
+  # Perform regressions for Soma and Soma_Residuals if SeqID is not NA
+  if (!is.na(seq_id) && nrow(subset_data[subset_data$SeqID == seq_id, ]) > 1) {
+    # Soma
+    results_soma <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "SEX", "Soma", covariates_soma)
+    # Soma Residuals
+    results_soma_residuals <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "SEX", "Soma_Residual", covariates_soma)
+    
+    # Update results_row for Soma
+    results_row$Estimate_Soma <- results_soma$estimate
+    results_row$StdErr_Soma <- results_soma$std_err
+    results_row$Statistic_Soma <- results_soma$statistic
+    results_row$PValue_Soma <- results_soma$p_value
+    
+    # Update results_row for Soma Residuals
+    results_row$Estimate_Soma_Residuals <- results_soma_residuals$estimate
+    results_row$StdErr_Soma_Residuals <- results_soma_residuals$std_err
+    results_row$Statistic_Soma_Residuals <- results_soma_residuals$statistic
+    results_row$PValue_Soma_Residuals <- results_soma_residuals$p_value
+  }
+  
+  # Perform regressions for Olink and Olink_Residuals if OlinkID is not NA
+  if (!is.na(olink_id) && nrow(subset_data[subset_data$OlinkID == olink_id, ]) > 1) {
+    # Olink
+    results_olink <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "SEX", "Olink", covariates_olink)
+    # Olink Residuals
+    results_olink_residuals <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "SEX", "Olink_Residual", covariates_olink)
+    
+    # Update results_row for Olink
+    results_row$Estimate_Olink <- results_olink$estimate
+    results_row$StdErr_Olink <- results_olink$std_err
+    results_row$Statistic_Olink <- results_olink$statistic
+    results_row$PValue_Olink <- results_olink$p_value
+    
+    # Update results_row for Olink Residuals
+    results_row$Estimate_Olink_Residuals <- results_olink_residuals$estimate
+    results_row$StdErr_Olink_Residuals <- results_olink_residuals$std_err
+    results_row$Statistic_Olink_Residuals <- results_olink_residuals$statistic
+    results_row$PValue_Olink_Residuals <- results_olink_residuals$p_value
+  }
+  
+  # Append results_row to results_df
+  results_df <- rbind(results_df, results_row)
+}
+
+# Print the final results dataframe
+print(results_df)
+
+# Store results in sex_results for further analysis or export
+sex_results <- results_df
+```
+
+```{r}
+#### BMI REGRESSION -- FUNCTIONAL CODE 
+
+# Initialize an empty dataframe to store results
+results_df <- data.frame(VariantID = character(),
+                         SeqID = character(),
+                         OlinkID = character(),
+                         Estimate_Soma = numeric(),
+                         StdErr_Soma = numeric(),
+                         Statistic_Soma = numeric(),
+                         PValue_Soma = numeric(),
+                         Estimate_Soma_Residuals = numeric(),
+                         StdErr_Soma_Residuals = numeric(),
+                         Statistic_Soma_Residuals = numeric(),
+                         PValue_Soma_Residuals = numeric(),
+                         Estimate_Olink = numeric(),
+                         StdErr_Olink = numeric(),
+                         Statistic_Olink = numeric(),
+                         PValue_Olink = numeric(),
+                         Estimate_Olink_Residuals = numeric(),
+                         StdErr_Olink_Residuals = numeric(),
+                         Statistic_Olink_Residuals = numeric(),
+                         PValue_Olink_Residuals = numeric(),
+                         stringsAsFactors = FALSE)
+
+full_dat$SEX<-as.factor(full_dat$SEX)
+
+# Covariates vectors
+covariates_soma <- c("Plate_Id_soma", "site1c", "SEX")  # Common covariates for both Soma and Olink models
+covariates_olink <- c("PlateId_olink", "site1c", "SEX")
+
+# Helper function to perform regression and extract results
+perform_regression <- function(data, outcome, predictor, covariates) {
+  formula <- as.formula(paste(outcome, "~", predictor, "+", paste(covariates, collapse = " + ")))
+  model <- lm(formula, data = data)
+  summary_model <- summary(model)
+  estimate <- coef(summary_model)[predictor, "Estimate"]
+  std_err <- coef(summary_model)[predictor, "Std. Error"]
+  statistic <- coef(summary_model)[predictor, "t value"]
+  p_value <- coef(summary_model)[predictor, "Pr(>|t|)"]
+  return(list(estimate = estimate, std_err = std_err, statistic = statistic, p_value = p_value))
+}
+
+# Iterate through each unique VariantID
+for (variant_id in unique(full_dat$VariantID)) {
+  
+  # Subset data for the current VariantID
+  subset_data <- full_dat[full_dat$VariantID == variant_id, ]
+  
+  # Get unique SeqID and OlinkID for the current VariantID
+  seq_id <- unique(subset_data$SeqID)
+  olink_id <- unique(subset_data$OlinkID)
+  
+  # Initialize variables to store results
+  results_row <- data.frame(VariantID = variant_id,
+                            SeqID = seq_id,
+                            OlinkID = olink_id,
+                            Estimate_Soma = NA,
+                            StdErr_Soma = NA,
+                            Statistic_Soma = NA,
+                            PValue_Soma = NA,
+                            Estimate_Soma_Residuals = NA,
+                            StdErr_Soma_Residuals = NA,
+                            Statistic_Soma_Residuals = NA,
+                            PValue_Soma_Residuals = NA,
+                            Estimate_Olink = NA,
+                            StdErr_Olink = NA,
+                            Statistic_Olink = NA,
+                            PValue_Olink = NA,
+                            Estimate_Olink_Residuals = NA,
+                            StdErr_Olink_Residuals = NA,
+                            Statistic_Olink_Residuals = NA,
+                            PValue_Olink_Residuals = NA)
+  
+  # Perform regressions for Soma and Soma_Residuals if SeqID is not NA
+  if (!is.na(seq_id) && nrow(subset_data[subset_data$SeqID == seq_id, ]) > 1) {
+    # Soma
+    results_soma <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "bmi1c", "Soma", covariates_soma)
+    # Soma Residuals
+    results_soma_residuals <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "bmi1c", "Soma_Residual", covariates_soma)
+    
+    # Update results_row for Soma
+    results_row$Estimate_Soma <- results_soma$estimate
+    results_row$StdErr_Soma <- results_soma$std_err
+    results_row$Statistic_Soma <- results_soma$statistic
+    results_row$PValue_Soma <- results_soma$p_value
+    
+    # Update results_row for Soma Residuals
+    results_row$Estimate_Soma_Residuals <- results_soma_residuals$estimate
+    results_row$StdErr_Soma_Residuals <- results_soma_residuals$std_err
+    results_row$Statistic_Soma_Residuals <- results_soma_residuals$statistic
+    results_row$PValue_Soma_Residuals <- results_soma_residuals$p_value
+  }
+  
+  # Perform regressions for Olink and Olink_Residuals if OlinkID is not NA
+  if (!is.na(olink_id) && nrow(subset_data[subset_data$OlinkID == olink_id, ]) > 1) {
+    # Olink
+    results_olink <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "bmi1c", "Olink", covariates_olink)
+    # Olink Residuals
+    results_olink_residuals <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "bmi1c", "Olink_Residual", covariates_olink)
+    
+    # Update results_row for Olink
+    results_row$Estimate_Olink <- results_olink$estimate
+    results_row$StdErr_Olink <- results_olink$std_err
+    results_row$Statistic_Olink <- results_olink$statistic
+    results_row$PValue_Olink <- results_olink$p_value
+    
+    # Update results_row for Olink Residuals
+    results_row$Estimate_Olink_Residuals <- results_olink_residuals$estimate
+    results_row$StdErr_Olink_Residuals <- results_olink_residuals$std_err
+    results_row$Statistic_Olink_Residuals <- results_olink_residuals$statistic
+    results_row$PValue_Olink_Residuals <- results_olink_residuals$p_value
+  }
+  
+  # Append results_row to results_df
+  results_df <- rbind(results_df, results_row)
+}
+
+# Print the final results dataframe
+print(results_df)
+
+# Store results in bmi_results for further analysis or export
+bmi_results <- results_df
+```
+
+```{r}
+#### T2D Regression -- Functional Code
+
+# Initialize an empty dataframe to store results
+results_df <- data.frame(VariantID = character(),
+                         SeqID = character(),
+                         OlinkID = character(),
+                         Estimate_Soma = numeric(),
+                         StdErr_Soma = numeric(),
+                         Statistic_Soma = numeric(),
+                         PValue_Soma = numeric(),
+                         Estimate_Soma_Residuals = numeric(),
+                         StdErr_Soma_Residuals = numeric(),
+                         Statistic_Soma_Residuals = numeric(),
+                         PValue_Soma_Residuals = numeric(),
+                         Estimate_Olink = numeric(),
+                         StdErr_Olink = numeric(),
+                         Statistic_Olink = numeric(),
+                         PValue_Olink = numeric(),
+                         Estimate_Olink_Residuals = numeric(),
+                         StdErr_Olink_Residuals = numeric(),
+                         Statistic_Olink_Residuals = numeric(),
+                         PValue_Olink_Residuals = numeric(),
+                         stringsAsFactors = FALSE)
+
+# Covariates vectors
+covariates_soma <- c("Plate_Id_soma", "site1c", "SEX", "age1c")  # Common covariates for both Soma and Olink models
+covariates_olink <- c("PlateId_olink", "site1c", "SEX", "age1c")
+
+# Helper function to perform logistic regression and extract results
+perform_regression <- function(data, outcome, predictor, covariates) {
+  formula <- as.formula(paste(outcome, "~", predictor, "+", paste(covariates, collapse = " + ")))
+  model <- glm(formula, data = data, family = binomial)
+  summary_model <- summary(model)
+  estimate <- coef(summary_model)[predictor, "Estimate"]
+  std_err <- coef(summary_model)[predictor, "Std. Error"]
+  statistic <- coef(summary_model)[predictor, "z value"]  # Use z value for logistic regression
+  p_value <- coef(summary_model)[predictor, "Pr(>|z|)"]
+  return(list(estimate = estimate, std_err = std_err, statistic = statistic, p_value = p_value))
+}
+
+# Iterate through each unique VariantID
+for (variant_id in unique(full_dat$VariantID)) {
+  
+  # Subset data for the current VariantID
+  subset_data <- full_dat[full_dat$VariantID == variant_id, ]
+  
+  # Get unique SeqID and OlinkID for the current VariantID
+  seq_id <- unique(subset_data$SeqID)
+  olink_id <- unique(subset_data$OlinkID)
+  
+  # Initialize variables to store results
+  results_row <- data.frame(VariantID = variant_id,
+                            SeqID = seq_id,
+                            OlinkID = olink_id,
+                            Estimate_Soma = NA,
+                            StdErr_Soma = NA,
+                            Statistic_Soma = NA,
+                            PValue_Soma = NA,
+                            Estimate_Soma_Residuals = NA,
+                            StdErr_Soma_Residuals = NA,
+                            Statistic_Soma_Residuals = NA,
+                            PValue_Soma_Residuals = NA,
+                            Estimate_Olink = NA,
+                            StdErr_Olink = NA,
+                            Statistic_Olink = NA,
+                            PValue_Olink = NA,
+                            Estimate_Olink_Residuals = NA,
+                            StdErr_Olink_Residuals = NA,
+                            Statistic_Olink_Residuals = NA,
+                            PValue_Olink_Residuals = NA)
+  
+  # Perform regressions for Soma and Soma_Residuals if SeqID is not NA
+  if (!is.na(seq_id) && nrow(subset_data[subset_data$SeqID == seq_id, ]) > 1) {
+    # Soma
+    results_soma <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "diabet1", "Soma", covariates_soma)
+    # Soma Residuals
+    results_soma_residuals <- perform_regression(subset_data[subset_data$SeqID == seq_id, ], "diabet1", "Soma_Residual", covariates_soma)
+    
+    # Update results_row for Soma
+    results_row$Estimate_Soma <- results_soma$estimate
+    results_row$StdErr_Soma <- results_soma$std_err
+    results_row$Statistic_Soma <- results_soma$statistic
+    results_row$PValue_Soma <- results_soma$p_value
+    
+    # Update results_row for Soma Residuals
+    results_row$Estimate_Soma_Residuals <- results_soma_residuals$estimate
+    results_row$StdErr_Soma_Residuals <- results_soma_residuals$std_err
+    results_row$Statistic_Soma_Residuals <- results_soma_residuals$statistic
+    results_row$PValue_Soma_Residuals <- results_soma_residuals$p_value
+  }
+  
+  # Perform regressions for Olink and Olink_Residuals if OlinkID is not NA
+  if (!is.na(olink_id) && nrow(subset_data[subset_data$OlinkID == olink_id, ]) > 1) {
+    # Olink
+    results_olink <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "diabet1", "Olink", covariates_olink)
+    # Olink Residuals
+    results_olink_residuals <- perform_regression(subset_data[subset_data$OlinkID == olink_id, ], "diabet1", "Olink_Residual", covariates_olink)
+    
+    # Update results_row for Olink
+    results_row$Estimate_Olink <- results_olink$estimate
+    results_row$StdErr_Olink <- results_olink$std_err
+    results_row$Statistic_Olink <- results_olink$statistic
+    results_row$PValue_Olink <- results_olink$p_value
+    
+    # Update results_row for Olink Residuals
+    results_row$Estimate_Olink_Residuals <- results_olink_residuals$estimate
+    results_row$StdErr_Olink_Residuals <- results_olink_residuals$std_err
+    results_row$Statistic_Olink_Residuals <- results_olink_residuals$statistic
+    results_row$PValue_Olink_Residuals <- results_olink_residuals$p_value
+  }
+  
+  # Append results_row to results_df
+  results_df <- rbind(results_df, results_row)
+}
+
+# Print the final results dataframe
+print(results_df)
+
+# Store results in diabet1_results for further analysis or export
+diabet1_results <- results_df
+
+```
+```{r}
+## Join all results together
+epi1<-inner_join(age_results, sex_results, 
+                by=c("VariantID", "SeqID", "OlinkID"),
+                suffix=c("_Age", "_Sex"))
+
+epi2<-inner_join(bmi_results, diabet1_results, 
+                by=c("VariantID", "SeqID", "OlinkID"),
+                suffix=c("_BMI", "_T2D"))
+
+epi<-inner_join(epi1, epi2, by=c("VariantID", "SeqID", "OlinkID"))
+
+full_results<-inner_join(correlation_pre_and_post, epi,  by=c("VariantID", "SeqID", "OlinkID"))
+
+key<-pavs%>%distinct(SeqId, OlinkID, Entrez.Gene.Name, UniProt)
+
+full_results<-inner_join(full_results, key, by=c("SeqID"="SeqId", "OlinkID"))
+full_results<-full_results%>%select(VariantID:OlinkID, Entrez.Gene.Name, UniProt, everything())
+
+# Add indicator column to denote which probe pairs were reported in main analysis -- (ie the one probe per uniprot analysis)
+full_results<-full_results %>% 
+  mutate(Probe_Pair_Reported_in_Main_Analysis=ifelse(SeqID %in% probes_to_keep$SeqId  & OlinkID %in% probes_to_keep$OlinkID,
+                                                     TRUE, 
+                                                     FALSE))%>%
+  select(VariantID:UniProt, Probe_Pair_Reported_in_Main_Analysis, everything())
+```
+
+
+
+
+```{r}
+# Change variant id format
+convert_variant_id <- function(variant_id) {
+  parts <- strsplit(variant_id, "_")[[1]]
+  chr <- paste0("chr", parts[1])
+  pos <- parts[2]
+  ref <- parts[3]
+  alt <- parts[4]
+  new_format <- paste(chr, ":", pos, ":", ref, ":", alt, sep = "")
+  return(new_format)
+}
+
+# Apply the function to the variant_id column to convert variant_id format
+full_results$VariantID <- sapply(full_results$VariantID, convert_variant_id)
+
+pqtl_dat<-pqtl_dat%>%select(variant_id, cs_id_olink, 
+                  OlinkID, Entrez.Gene.Name, UniProt, 
+                  slope_olink, slope_se_olink, pval_nominal_olink, 
+                  MAF_ALL, MAF_AFR:MAF_EUR,MAF_std_dev, MAF_X2, MAF_X2_pvalue, 
+                  VEP_ensembl_Amino_Acid_Change, VEP_ensembl_Protein_position, VEP_ensembl_Codon_Change_or_Distance)
+```
+
+
+
+```{r}
+full_results<-inner_join(pqtl_dat, full_results, by=c("variant_id"="VariantID", 
+                                        "OlinkID"="OlinkID",
+                                        "Entrez.Gene.Name", 
+                                        "UniProt"))
+```
+
+```{r}
+write.table(full_results, 
+             file = paste0(output_dir, '/mesa_soma7k_olink3k_full_probes_platform_specific_olink_ONLY_credible_sets_with_PAV_pre_and_post_adjustment.txt'), 
+              row.names = F, 
+              col.names = T, 
+              quote = F, 
+              sep = '\t')
+```
+
+
+```{r}
+### PLAYING WITH RESULTS 
+test<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/adjusting_for_pavs_aug2024/mesa_soma7k_olink3k_full_probes_platform_specific_OLINK_ONLY_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+
+test$difference <- test$correlation_post_adjustment - test$correlation_pre_adjustment
+
+hist(test$difference)
+
+mean(test$difference)
+median(test$difference)
+range(test$difference)
+
+test%>%filter(Probe_Pair_Reported_in_Main_Analysis==TRUE)
+test%>%filter(difference>0)%>%
+  filter(Probe_Pair_Reported_in_Main_Analysis==TRUE)
+
+test<-test%>%select(difference, everything())
+```
+
+

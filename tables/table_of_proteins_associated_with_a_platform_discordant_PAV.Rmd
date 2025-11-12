@@ -1,0 +1,34 @@
+---
+title: "NEW_Table3"
+output: html_document
+date: "2025-09-08"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/03_annotated_credible_sets/all_probes/mesa_soma7k_olink3k_cispqtl_5e-8_ALL_PROBES_per_uniprot_annotated_per_snp.txt')
+
+pav_cs<-read.delim('/users/j/n/jnichol/mesa_proteomics_comparison_n1889_dec2024/tensorqtl_pipeline_dec2024_1889/pQTL_adjustment/adj_for_platform_discordant_PAV/mesa_soma7k_olink3k_full_probes_platform_discordant_credible_sets_with_PAV_pre_and_post_adjustment.txt')
+```
+
+```{r}
+non_pav_cs<-dat%>%filter(concordant==FALSE)%>%
+  filter(lead_soma==TRUE | lead_olink==TRUE) %>%
+  filter(!cs_id_soma %in% pav_cs$cs_id_soma) %>%
+  filter(!cs_id_olink %in% pav_cs$cs_id_olink) %>%
+  distinct(cs_id_soma, cs_id_olink, lead_soma, lead_olink, .keep_all = T)
+ 
+non_pav_cs
+```
+```{r}
+non_pav_cs$VEP_ensembl_Protein_position<-as.integer(non_pav_cs$VEP_ensembl_Protein_position)
+combined_df <- bind_rows(pav_cs, non_pav_cs)
+
+combined_df
+```
+

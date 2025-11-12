@@ -1,0 +1,3944 @@
+---
+title: "table_6_ONE_PROBE_epi_counts_for_paper"
+author: "J Nicholas"
+date: "2024-10-30"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+rm(list=ls())
+library(dplyr, lib.loc = "/nas/longleaf/rhel8/apps/r/4.1.0/lib64/R/library")
+```
+
+```{r}
+dat<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/epidemiological_analyses/mesa/results/across_ancestries/mesa_soma7k_olink3k_all_probes_epi_analysis_full_results_age_sex_bmi_t2d_with_heterogeneity.txt')
+
+probes_to_keep<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_august2024_run/traits_and_covariates/mesa_soma7k_olink3k_most_correlated_probe_pairs.txt')
+
+prot_summary<-read.delim('/proj/raffieldlab/users/jnichol/proteomics/tensorQTL/mesa/results/tensorqtl_pipeline_dec2024_1889/cispqtl_characterization/05_cispQTL_summaries/one_probe/mesa_soma7k_olink3k_per_probe_PROTEIN_SUMMARY_cispqtl_summary_5e-8_ONE_PROBE_per_uniprot_annotated_per_protein.txt')
+
+## FILTER to one probe per UniProt
+dat<-dat%>%filter(SeqId_Soma %in% probes_to_keep$SeqId & OlinkID %in% probes_to_keep$OlinkID)
+
+prot_summary<-prot_summary%>%filter(pair_rank==1)%>%
+  select(UniProt, UniProt_has_cis_pQTL_on_Soma, UniProt_has_cis_pQTL_on_Olink, correlation,
+         UniProt_has_platform_concordant_cis_pQTL, UniProt_has_platform_discordant_cis_pQTL,
+         UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Soma,
+         UniProt_associates_with_VEP_PAV_on_Soma, 
+         UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Soma,
+         UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Soma, 
+         UniProt_associates_with_ancestry_differentiated_cis_pQTL_on_Olink,
+         UniProt_associates_with_VEP_PAV_on_Olink, 
+         UniProt_associates_with_VEP_PAV_for_Protein_Encoding_Gene_on_Olink,
+         UniProt_associates_with_Ancestry_Differentiated_VEP_PAV_for_Protein_Encoding_Gene_on_Olink)
+
+dat<-left_join(dat, prot_summary)
+```
+
+```{r}
+## comparison -- no significance filter
+counts_correlation_all <- bind_rows(
+  # Age conditions
+  dat %>%
+ summarise(
+      Condition = "Effect Size Correlation  Age",
+      Correlation = cor(estimate_Age_soma, estimate_Age_olink)
+    ),
+  
+  # Sex conditions
+  dat %>%
+ summarise(
+      Condition = "Effect Size Correlation Sex ",
+      Correlation = cor(estimate_Sex_soma, estimate_Sex_olink)
+    ),
+  
+  # BMI conditions
+  dat %>%
+summarise(
+      Condition = "Effect Size Correlation BMI ",
+      Correlation = cor(estimate_BMI_soma, estimate_BMI_olink)
+    ),
+  
+  # T2D conditions
+  dat %>%
+  summarise(
+      Condition = "Effect Size Correlation T2D ",
+      Correlation = cor(estimate_T2D_soma, estimate_T2D_olink)
+    )
+)
+
+counts_concordance_all <- bind_rows(
+  dat %>%
+    filter(Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "Age DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  
+  dat %>%
+    filter(Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "Sex DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  
+  dat %>%
+    filter(Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "BMI DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  
+  dat %>%
+    filter(Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "BMI DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+
+counts_pqtl_all <- bind_rows(
+  dat %>%
+    filter(UniProt_has_cis_pQTL_on_Soma == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+
+```
+
+
+
+```{r}
+### P<0.05 -- counts, direction
+counts <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & estimate_Age_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + estimate_Age_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & estimate_Age_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + estimate_Age_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE & estimate_Age_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05 + estimate_Age_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE & estimate_Age_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05 + estimate_Age_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & estimate_Sex_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + estimate_Sex_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & estimate_Sex_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + estimate_Sex_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE & estimate_Sex_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05 + estimate_Sex_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE & estimate_Sex_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05 + estimate_Sex_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & estimate_BMI_soma > 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + estimate_BMI_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & estimate_BMI_soma < 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + estimate_BMI_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE & estimate_BMI_olink > 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05 + estimate_BMI_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE & estimate_BMI_olink < 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05 + estimate_BMI_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & estimate_T2D_soma > 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + estimate_T2D_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & estimate_T2D_soma < 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + estimate_T2D_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE & estimate_T2D_olink > 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05 + estimate_T2D_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE & estimate_T2D_olink < 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05 + estimate_T2D_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p0.05 == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p0.05 + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    )
+)
+
+
+counts_concordance <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE & 
+           Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05 + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE & 
+           Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05 + Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE & 
+           Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05 + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE & 
+           Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05 + Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE & 
+           Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05 + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE & 
+           BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05 + BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE & 
+           Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05 + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE & 
+           T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05 + T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    )
+)
+
+counts_correlation <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p0.05 == TRUE & 
+           Olink_Age_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Age_Association_p0.05 + Olink_Age_Association_p0.05",
+      Correlation = cor(estimate_Age_soma, estimate_Age_olink)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p0.05 == TRUE & 
+           Olink_Sex_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Sex_Association_p0.05 + Olink_Sex_Association_p0.05",
+      Correlation = cor(estimate_Sex_soma, estimate_Sex_olink)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p0.05 == TRUE & 
+           Olink_BMI_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_BMI_Association_p0.05 + Olink_BMI_Association_p0.05",
+      Correlation = cor(estimate_BMI_soma, estimate_BMI_olink)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p0.05 == TRUE & 
+           Olink_T2D_Association_p0.05 == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_T2D_Association_p0.05 + Olink_T2D_Association_p0.05",
+      Correlation = cor(estimate_T2D_soma, estimate_T2D_olink)
+    )
+)
+
+counts
+counts_concordance
+counts_correlation
+```
+```{r}
+### P<BONFERRONI -- counts, direction
+counts_bon <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & estimate_Age_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + estimate_Age_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & estimate_Age_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + estimate_Age_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE & estimate_Age_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni + estimate_Age_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE & estimate_Age_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni + estimate_Age_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Age_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & estimate_Sex_soma > 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + estimate_Sex_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & estimate_Sex_soma < 0) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + estimate_Sex_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE & estimate_Sex_olink > 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni + estimate_Sex_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE & estimate_Sex_olink < 0) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni + estimate_Sex_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_Sex_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & estimate_BMI_soma > 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + estimate_BMI_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & estimate_BMI_soma < 0) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + estimate_BMI_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE & estimate_BMI_olink > 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni + estimate_BMI_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE & estimate_BMI_olink < 0) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni + estimate_BMI_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_BMI_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & estimate_T2D_soma > 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + estimate_T2D_soma>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & estimate_T2D_soma < 0) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + estimate_T2D_soma<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Soma==TRUE)) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Soma",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE & estimate_T2D_olink > 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni + estimate_T2D_olink>0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE & estimate_T2D_olink < 0) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni + estimate_T2D_olink<0",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE & 
+             (UniProt_has_cis_pQTL_on_Olink==TRUE)) %>%
+    summarise(
+      Condition = "Olink_T2D_Association_p_bonferroni + UniProt_has_cis_pQTL_on_Olink",
+      Proteins = n_distinct(UniProt)
+    )
+)
+
+
+counts_concordance_bon <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE & 
+           Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni + Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE & 
+           Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni + Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE & 
+           BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni + BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE & 
+           Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni + DISCORDANT EFFECTS",
+      Proteins = n_distinct(UniProt)
+    ), 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE & 
+           T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni + T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    )
+)
+
+counts_correlation_bon <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE & 
+           Olink_Age_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Age_Association_p_bonferroni + Olink_Age_Association_p_bonferroni",
+      Correlation = cor(estimate_Age_soma, estimate_Age_olink)
+    ),
+  
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE & 
+           Olink_Sex_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_Sex_Association_p_bonferroni + Olink_Sex_Association_p_bonferroni",
+      Correlation = cor(estimate_Sex_soma, estimate_Sex_olink)
+    ),
+  
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE & 
+           Olink_BMI_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_BMI_Association_p_bonferroni + Olink_BMI_Association_p_bonferroni",
+      Correlation = cor(estimate_BMI_soma, estimate_BMI_olink)
+    ),
+  
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE & 
+           Olink_T2D_Association_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "Effect Size Correlation Soma_T2D_Association_p_bonferroni + Olink_T2D_Association_p_bonferroni",
+      Correlation = cor(estimate_T2D_soma, estimate_T2D_olink)
+    )
+)
+
+counts_bon
+counts_concordance_bon
+counts_correlation_bon
+```
+
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON BOTH PLATFORMS
+counts_by_pqtl_AGE <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni & Olink_Age_Association_p_bonferroni &
+      Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_AGE
+```
+
+```{r}
+counts_by_pqtl_BMI <- bind_rows(
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+     dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+   # No pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni & Olink_BMI_Association_p_bonferroni &
+      Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_BMI
+```
+```{r}
+counts_by_pqtl_Sex <- bind_rows(
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+   # No pQTL 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Olink_Sex_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Sex_Association_p_bonferroni & Olink_Sex_Association_p_bonferroni &
+      Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_Sex
+```
+
+```{r}
+counts_by_pqtl_T2D <- bind_rows(
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+   dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+   # No pQTL 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == TRUE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni & Olink_T2D_Association_p_bonferroni &
+      Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_T2D
+```
+
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON SOMA ONLY
+counts_by_pqtl_AGE_SOMA_ONLY <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY &
+      Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni ONLY &  Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Age_Association_p_bonferroni == TRUE &
+             Olink_Age_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_AGE_SOMA_ONLY
+```
+
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON OLINK ONLY
+counts_by_pqtl_AGE_OLINK_ONLY <- bind_rows(
+  # Age conditions
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY &
+      Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Olink only pQTL 
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Age_Association_p_bonferroni ONLY &  Concordant_Effect_Age == FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_Age_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Age == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_Age_Association_p_bonferroni ONLY & Concordant_Effect_Age",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Age_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_Age_Association_p_bonferroni ONLY & Age_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Age_Association_p_bonferroni == TRUE &
+             Soma_Age_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Age == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL  & Olink_Age_Association_p_bonferroni ONLY &  Concordant_Effect_Age == FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+)
+counts_by_pqtl_AGE_OLINK_ONLY
+
+```
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON SOMA ONLY
+counts_by_pqtl_BMI_SOMA_ONLY <- bind_rows(
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni ONLY &  Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_BMI_SOMA_ONLY
+#### PROTEINS BONFERRONI SIGNIFICANT ON OLINK ONLY
+counts_by_pqtl_BMI_OLINK_ONLY <- bind_rows(
+  # BMI conditions
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Olink only pQTL 
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY &  Concordant_Effect_BMI == FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL  & Olink_BMI_Association_p_bonferroni ONLY &  Concordant_Effect_BMI == FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+)
+counts_by_pqtl_BMI_OLINK_ONLY
+
+```
+
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON SOMA ONLY
+counts_by_pqtl_Sex_SOMA_ONLY <- bind_rows(
+  # Sex conditions
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Sex_Association_p_bonferroni ONLY &  Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_Sex_Association_p_bonferroni == TRUE &
+             Olink_Sex_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_Sex_SOMA_ONLY
+
+
+#### PROTEINS BONFERRONI SIGNIFICANT ON OLINK ONLY
+counts_by_pqtl_Sex_OLINK_ONLY <- bind_rows(
+  # Sex conditions
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY &
+      Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Olink only pQTL 
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_Sex_Association_p_bonferroni ONLY &  Concordant_Effect_Sex == FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_Sex_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Sex == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_Sex_Association_p_bonferroni ONLY & Concordant_Effect_Sex",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Sex_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_Sex_Association_p_bonferroni ONLY & Sex_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_Sex_Association_p_bonferroni == TRUE &
+             Soma_Sex_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_Sex == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL  & Olink_Sex_Association_p_bonferroni ONLY &  Concordant_Effect_Sex == FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+)
+counts_by_pqtl_Sex_OLINK_ONLY
+```
+
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON SOMA ONLY
+counts_by_pqtl_BMI_SOMA_ONLY <- bind_rows(
+  # BMI conditions
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni ONLY &  Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_BMI_Association_p_bonferroni == TRUE &
+             Olink_BMI_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_BMI_SOMA_ONLY
+#### PROTEINS BONFERRONI SIGNIFICANT ON OLINK ONLY
+counts_by_pqtl_BMI_OLINK_ONLY <- bind_rows(
+  # BMI conditions
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY &
+      Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Olink only pQTL 
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_BMI_Association_p_bonferroni ONLY &  Concordant_Effect_BMI == FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_BMI_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_BMI_Association_p_bonferroni ONLY & Concordant_Effect_BMI",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             BMI_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_BMI_Association_p_bonferroni ONLY & BMI_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_BMI_Association_p_bonferroni == TRUE &
+             Soma_BMI_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_BMI == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL  & Olink_BMI_Association_p_bonferroni ONLY &  Concordant_Effect_BMI == FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+)
+counts_by_pqtl_BMI_OLINK_ONLY
+```
+
+```{r}
+#### PROTEINS BONFERRONI SIGNIFICANT ON SOMA ONLY
+counts_by_pqtl_T2D_SOMA_ONLY <- bind_rows(
+  # T2D conditions
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # OLINK only pQTL 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni ONLY &  Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "no cispQTL  & Soma_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Soma_T2D_Association_p_bonferroni == TRUE &
+             Olink_T2D_Association_p_bonferroni == FALSE &
+              UniProt_has_cis_pQTL_on_Soma == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "no cispQTL & Soma_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+  )
+counts_by_pqtl_T2D_SOMA_ONLY
+#### PROTEINS BONFERRONI SIGNIFICANT ON OLINK ONLY
+counts_by_pqtl_T2D_OLINK_ONLY <- bind_rows(
+  # T2D conditions
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY &
+      Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_concordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_concordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  
+  # Discordant
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_platform_discordant_cis_pQTL == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_platform_discordant_cis_pQTL & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Olink only pQTL 
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)),
+    dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == TRUE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Olink only & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D==FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # Soma only pQTL 
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == TRUE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "UniProt_has_cis_pQTL_on_Soma only & Olink_T2D_Association_p_bonferroni ONLY &  Concordant_Effect_T2D == FALSE",
+      Proteins = n_distinct(UniProt)
+    ),
+  # No pQTL 
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_T2D_Association_p_bonferroni ONLY",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_T2D == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_T2D_Association_p_bonferroni ONLY & Concordant_Effect_T2D",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             T2D_Association_Heterogeneous_p_bonferroni == TRUE) %>%
+    summarise(
+      Condition = "No cispQTL & Olink_T2D_Association_p_bonferroni ONLY & T2D_Association_Heterogeneous_p_bonferroni",
+      Proteins = n_distinct(UniProt)
+    ),
+  dat %>%
+    filter(Olink_T2D_Association_p_bonferroni == TRUE &
+             Soma_T2D_Association_p_bonferroni == FALSE &
+             UniProt_has_cis_pQTL_on_Olink == FALSE &
+             UniProt_has_cis_pQTL_on_Soma == FALSE &
+             Concordant_Effect_T2D == FALSE) %>%
+    summarise(
+      Condition = "No cispQTL  & Olink_T2D_Association_p_bonferroni ONLY &  Concordant_Effect_T2D == FALSE",
+      Proteins = n_distinct(UniProt)
+    )
+)
+counts_by_pqtl_T2D_OLINK_ONLY
+```
+
